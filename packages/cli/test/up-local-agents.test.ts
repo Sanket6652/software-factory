@@ -6,13 +6,15 @@ import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
+  type Coordinator,
   compileFactory,
   type EffectRequest,
   readFactoryDir,
   revertKeyOf,
 } from "@agentrail/workflow";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { agentLoader, EFFECTOR_SHAPES } from "../src/up-agents.ts";
+import { inputGate, routed } from "../src/up-agents-input.ts";
 import { localFactory, wireLocalEffectors } from "../src/up-local-agents.ts";
 import { LOCAL_REPO } from "../src/up-local-git.ts";
 
@@ -154,7 +156,8 @@ describe("wireLocalEffectors", () => {
     expect(result).toEqual({ ok: true, result: { local: true } });
   });
 
-  it("refuses the Revert action on a merged run: no pull request can be opened", async () => {
+  it("records a workflow stage named revert, whose key is the Revert action's", async () => {
+    // effects.ts keys an effect stage `${runId}:${stage.id}:${attempt}:${effector}`.
     const revert = wireLocalEffectors(local).effectors.find((e) => e.name === "github.revert");
     const result = await revert?.apply(
       {
@@ -164,11 +167,7 @@ describe("wireLocalEffectors", () => {
       },
       new AbortController().signal,
     );
-    expect(result).toMatchObject({
-      ok: false,
-      error: { code: "local_revert_unsupported" },
-      retryable: false,
-    });
+    expect(result).toEqual({ ok: true, result: { local: true, reverted: false } });
   });
 
   it("records a workflow's revert stage locally and says nothing was reverted", async () => {
@@ -178,5 +177,33 @@ describe("wireLocalEffectors", () => {
       new AbortController().signal,
     );
     expect(result).toEqual({ ok: true, result: { local: true, reverted: false } });
+  });
+});
+
+describe("routed, in local mode", () => {
+  const revert = { kind: "revert", reason: "the change broke the build" } as const;
+  function coordinator() {
+    const act = vi.fn(async () => ({ ok: true as const, value: undefined }));
+    return { act, coordinator: { act } as unknown as Coordinator };
+  }
+  const engine = { view: async () => ({}) } as unknown as Parameters<typeof routed>[1];
+  function open() {
+    const gate = inputGate();
+    gate.open();
+    return gate;
+  }
+
+  it("refuses the Revert action before the coordinator accepts it", async () => {
+    const { act, coordinator: c } = coordinator();
+    const result = await routed(c, engine, open(), LOCAL_REPO).act("r_1", revert, OWNER, "k");
+    expect(result).toMatchObject({ ok: false, error: { code: "not_applicable" } });
+    expect(act).not.toHaveBeenCalled();
+  });
+
+  it("passes the Revert action on when the factory has a forge", async () => {
+    const { act, coordinator: c } = coordinator();
+    const result = await routed(c, engine, open()).act("r_1", revert, OWNER, "k");
+    expect(result).toEqual({ ok: true, value: undefined });
+    expect(act).toHaveBeenCalledTimes(1);
   });
 });

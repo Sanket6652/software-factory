@@ -8,7 +8,6 @@ import {
   type Effector,
   type EffectResult,
   LIVE_GATE_KINDS,
-  revertKeyOf,
 } from "@agentrail/workflow";
 import type { BotIdentity } from "./up-github.ts";
 import { LOCAL_REPO, type openLocalGit } from "./up-local-git.ts";
@@ -152,13 +151,7 @@ export function wireLocalEffectors(local: Awaited<ReturnType<typeof openLocalGit
       name: `github.${name}`,
       requiresApproval: false,
       guarantee: "idempotent",
-      async apply(request) {
-        // A merged run's Revert action promises a revert pull request, which no forge opens here.
-        if (request.idempotencyKey === revertKeyOf(request.runId))
-          return error(
-            "local_revert_unsupported",
-            `--local can't open a revert pull request; delete factory/approved/${request.runId} to undo the local merge`,
-          );
+      async apply() {
         return { ok: true, result: { ...result } };
       },
     });

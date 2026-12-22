@@ -433,8 +433,9 @@ gates backed by the forge, and post-merge verification. `schedule.cron` sources 
 their work items are for this checkout. In every workflow, a review policy whose approvers come
 from CODEOWNERS asks the local factory owner to approve the exact change instead (a `quorum`
 policy is left as it is). A workflow's `github.comment` and `github.revert` stages are recorded in
-the run without reaching a forge. The **Revert** action on a merged run is refused: to undo a
-local merge, delete its `factory/approved/<run-id>` branch.
+the run without reaching a forge. The **Revert** action on a merged run is refused, because no
+forge can open a revert pull request. To withdraw an approved change you haven't merged, delete
+its `factory/approved/<run-id>` branch; to undo one you merged, use `git revert`.
 
 When `--follow` prints an approval URL, open its **Decision** tab to review and approve. If the
 workflow asks for plan approval first, run the same command again after that decision to follow

@@ -34,6 +34,15 @@ export function routed(
     estimate: (r) => forRepo(r, (request) => coordinator.estimate(request)),
     act: (runId, action, actor, key, ...rest: unknown[]) =>
       gate.run(async () => {
+        // Revert promises a revert pull request, which no forge opens for a local factory (#377).
+        if (localRepo && action.kind === "revert")
+          return {
+            ok: false as const,
+            error: {
+              code: "not_applicable",
+              message: `--local can't open a revert pull request. To withdraw an approved change you haven't merged, delete factory/approved/${runId}; to undo one you merged, use git revert.`,
+            },
+          };
         if (out.fallback && (await engine.view(runId)) === null) return out.fallback(runId, action);
         return (coordinator.act as (...a: unknown[]) => Promise<Result<void>>)(
           runId,
