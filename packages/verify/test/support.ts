@@ -126,8 +126,8 @@ export type PrSpec = {
   draft?: boolean;
   title?: string;
   body?: string;
-  /** "owner/name" of the head repository, for a PR from a fork. */
-  headRepo?: string;
+  /** "owner/name" of the head repository, for a PR from a fork; null for a deleted fork. */
+  headRepo?: string | null;
 };
 
 export async function fakePull(repo: FixtureRepo, spec: PrSpec): Promise<FakePR> {
@@ -143,7 +143,7 @@ export async function fakePull(repo: FixtureRepo, spec: PrSpec): Promise<FakePR>
     head: {
       ref: `topic-${spec.number}`,
       sha: spec.head,
-      ...(spec.headRepo ? { repo: spec.headRepo } : {}),
+      ...(spec.headRepo === undefined ? {} : { repo: spec.headRepo }),
     },
     files,
     diff,

@@ -13,7 +13,8 @@ export interface FakeFile {
 export interface FakePR {
   number: number;
   base: { ref: string; sha: string };
-  head: { ref: string; sha: string; repo?: string };
+  /** `repo`: the head repository's "owner/name" (default: the base); null for a deleted fork. */
+  head: { ref: string; sha: string; repo?: string | null };
   title: string;
   body?: string;
   draft?: boolean;
@@ -161,7 +162,10 @@ export async function createFakeGitHub(
           ...pr.base,
           repo: { full_name: slug, clone_url: repo.cloneUrl ?? `${baseUrl}/${slug}.git` },
         },
-        head: { ...pr.head, repo: { full_name: pr.head.repo ?? slug } },
+        head: {
+          ...pr.head,
+          repo: pr.head.repo === null ? null : { full_name: pr.head.repo ?? slug },
+        },
       });
     }
     if (route === "compare" && req.headers.accept === "application/vnd.github.diff") {

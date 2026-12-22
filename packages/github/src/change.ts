@@ -28,9 +28,10 @@ function parsePR(value: unknown) {
     user = object(pr.user);
   const slug = string(repo.full_name);
   repoPath(slug);
+  // A deleted fork's PR has `head.repo: null`: its head repository is unknown, not the base.
   const fork = object(pr.head).repo;
-  const headSlug = fork == null ? slug : string(object(fork).full_name);
-  repoPath(headSlug);
+  const headSlug = fork == null ? undefined : string(object(fork).full_name);
+  if (headSlug !== undefined) repoPath(headSlug);
   if (typeof pr.draft !== "boolean") throw Error();
   const login = string(user.login);
   return {
@@ -91,8 +92,11 @@ export async function readPullRequest(
   Result<{
     change: Change;
     reader: ChangeReader;
-    /** "owner/name" of the head repository: a fork's, or the base repository's. */
-    headSlug: string;
+    /**
+     * "owner/name" of the head repository: a fork's, or the base repository's. Undefined when
+     * GitHub no longer knows it (the fork was deleted).
+     */
+    headSlug?: string;
   }>
 > {
   let root: string;
@@ -137,7 +141,7 @@ export async function readPullRequest(
   return success({
     change,
     reader: createChangeReader(client, change, headSlug, signal),
-    headSlug,
+    ...(headSlug === undefined ? {} : { headSlug }),
   });
 }
 export function createChangeReader(

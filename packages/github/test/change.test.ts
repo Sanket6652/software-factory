@@ -73,3 +73,12 @@ it("returns the head repository, which is the base repository unless the PR is f
   seed.pr.head.repo = "someone/demo";
   expect(unwrap(await readPullRequest(client, slug, 7)).headSlug).toBe("someone/demo");
 });
+it("leaves the head repository unknown when the fork was deleted, and still reads the head", async () => {
+  seed.pr.head.repo = null;
+  const { headSlug, reader } = unwrap(await readPullRequest(client, slug, 7));
+  expect(headSlug).toBeUndefined();
+  // GitHub keeps the PR's head commit in the base repository.
+  expect(new TextDecoder().decode((await reader.readFile("head", "new")) ?? undefined)).toBe(
+    "after",
+  );
+});

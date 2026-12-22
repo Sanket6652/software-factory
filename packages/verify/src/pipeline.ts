@@ -277,7 +277,7 @@ export function createPullRequestVerifier(deps: PullRequestVerifierDeps): Verify
 
     // 4. Intake: which source admits it, and the workflow's gates.
     const match = matchPullRequest(config.factory, change, {
-      headSlug: read.value.headSlug,
+      ...(read.value.headSlug === undefined ? {} : { headSlug: read.value.headSlug }),
       ...(deps.cel ? { cel: deps.cel } : {}),
     });
     if (!match.matched) return skipped(match.reason, match.detail);

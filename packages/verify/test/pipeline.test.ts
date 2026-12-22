@@ -345,7 +345,9 @@ spec:
       labels: LABEL,
       headRepo: "someone/widgets",
     };
-    const { gh, verify } = await setup([fork], { cel });
+    // GitHub sends head.repo: null once the fork is deleted.
+    const deletedFork = { ...fork, number: 17, headRepo: null };
+    const { gh, verify } = await setup([fork, deletedFork], { cel });
     try {
       // Evaluated, not skipped for want of an evaluator, and pr.isFork was bound.
       expect(await verify({ repo: SLUG, number: 16 }, { signal: signal() })).toMatchObject({
@@ -354,6 +356,15 @@ spec:
           status: "skipped",
           reason: "no_matching_source",
           detail: expect.stringContaining("source verify_prs's `when` isn't true"),
+        },
+      });
+      // An unknown head repository is not taken for the base: pr.isFork stays unbound.
+      expect(await verify({ repo: SLUG, number: 17 }, { signal: signal() })).toMatchObject({
+        ok: true,
+        value: {
+          status: "skipped",
+          reason: "no_matching_source",
+          detail: expect.stringContaining("its `when` expression failed"),
         },
       });
     } finally {
