@@ -429,8 +429,12 @@ factory run "Fix bug" --follow
 The coordinator uses the committed `HEAD` as the base and agents push their work to run refs in
 a private bare repository under the state directory (default `.factory-local/local/`). The
 configured offline gates still run on the pushed commit. Local mode skips GitHub intake, check
-gates backed by the forge, and post-merge verification. The standard review policies ask the
-local factory owner to approve the exact change, including on a checkout with GitHub CODEOWNERS.
+gates backed by the forge, and post-merge verification. `schedule.cron` sources still fire, and
+their work items are for this checkout. In every workflow, a review policy whose approvers come
+from CODEOWNERS asks the local factory owner to approve the exact change instead (a `quorum`
+policy is left as it is). A workflow's `github.comment` and `github.revert` stages are recorded in
+the run without reaching a forge. The **Revert** action on a merged run is refused: to undo a
+local merge, delete its `factory/approved/<run-id>` branch.
 
 When `--follow` prints an approval URL, open its **Decision** tab to review and approve. If the
 workflow asks for plan approval first, run the same command again after that decision to follow

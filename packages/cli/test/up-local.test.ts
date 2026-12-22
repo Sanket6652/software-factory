@@ -20,6 +20,7 @@ import { describe, expect, it } from "vitest";
 import { runCommand } from "../src/run.ts";
 import { startUp } from "../src/up.ts";
 import { parseUpArgs } from "../src/up-args.ts";
+import { LOCAL_REPO } from "../src/up-local-git.ts";
 
 const sqlite = process.versions.bun
   ? await import("@agentrail/store/sqlite-bun")
@@ -164,6 +165,11 @@ spec:
     - { id: implement, gates: [protected_paths, tests, required_checks] }
 `;
 
+// One run for the schedule however many due times pass: the factory's own dedupe key.
+const DEDUPED = FACTORY.replace(
+  "  intake:\n",
+  "  intake:\n    admission: { dedupe_key: nightly }\n",
+);
 // A nightly schedule whose only stage comments: no GitHub, and no agent to run.
 const SCHEDULED = `apiVersion: factory/v1beta1
 kind: WorkflowTemplate
@@ -393,7 +399,7 @@ describe("factory up --agents --local", () => {
     try {
       await mkdir(join(checkout, ".factory", "runners"), { recursive: true });
       await mkdir(join(checkout, ".factory", "workflows"));
-      await writeFile(join(checkout, ".factory", "factory.yaml"), FACTORY);
+      await writeFile(join(checkout, ".factory", "factory.yaml"), DEDUPED);
       await writeFile(join(checkout, ".factory", "runners", "default.yaml"), RUNNER);
       await writeFile(join(checkout, ".factory", "workflows", "nightly.yaml"), SCHEDULED);
       await git(checkout, ["init", "-b", "main"]);
@@ -443,6 +449,8 @@ describe("factory up --agents --local", () => {
         detail = (await (await fetch(`${url}${runPath}`)).json()) as RunDetailResponse;
       }
       expect({ status: detail.run.status, warnings }).toMatchObject({ status: "succeeded" });
+      // An agent stage needs a repository; the schedule names none, so it is this checkout's.
+      expect(detail.workItem?.repo).toBe(LOCAL_REPO);
       expect(detail.events).toContainEqual(
         expect.objectContaining({
           type: "effect.succeeded",
@@ -452,6 +460,9 @@ describe("factory up --agents --local", () => {
           }),
         }),
       );
+      clock = Date.parse("2026-12-22T06:00:30Z");
+      await agents?.pollOnce(); // the next day's due time has the same dedupe key
+      expect((await runs()).map((run) => run.id)).toEqual([scheduled.id]);
     } finally {
       await close?.();
       await proxy?.stop();

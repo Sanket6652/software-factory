@@ -239,8 +239,12 @@ export async function startAgentsRuntime(
         cursorPath: join(input.stateDir, `work-intake-${encodeURIComponent(host)}.json`),
         now,
         onError: warn,
-        coordinator,
+        // As the web app's work items: this checkout's repository, and no other (#377).
+        coordinator: routed(coordinator, engine, gate, LOCAL_REPO),
         sources: intakeSources,
+        ...(factoryDoc?.spec?.intake?.admission
+          ? { admission: factoryDoc.spec.intake.admission }
+          : {}),
         repos,
         botLogin: bot.login,
         cel: intakeCel,

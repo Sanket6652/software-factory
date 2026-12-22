@@ -5,8 +5,12 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { EffectRequest } from "@agentrail/workflow";
-import { compileFactory, readFactoryDir } from "@agentrail/workflow";
+import {
+  compileFactory,
+  type EffectRequest,
+  readFactoryDir,
+  revertKeyOf,
+} from "@agentrail/workflow";
 import { describe, expect, it } from "vitest";
 import { agentLoader, EFFECTOR_SHAPES } from "../src/up-agents.ts";
 import { localFactory, wireLocalEffectors } from "../src/up-local-agents.ts";
@@ -44,10 +48,14 @@ spec:
     lead:
       approvers: { static: ["user:lead"] }
       binds_to: change
+    council:
+      quorum: [{ name: owners, approvers: { resolver: codeowners }, count: 2 }]
+      binds_to: change
   stages:
     - { id: implement, kind: agent, outputs: [change] }
     - { id: review, kind: approval, policy: owners }
     - { id: signoff, kind: approval, policy: lead }
+    - { id: council_vote, kind: approval, policy: council }
 `;
 
 async function compiled(workflow: string) {
@@ -82,6 +90,20 @@ describe("localFactory", () => {
     };
     expect(workflow?.approvals.owners).toMatchObject(expected);
     expect(workflow?.definition.spec.approvals?.owners).toMatchObject(expected);
+  });
+
+  it("leaves a quorum policy as it is", async () => {
+    const local = localFactory(await compiled(CUSTOM), OWNER);
+    expect(local.get("acme.custom")?.approvals.council).toMatchObject({
+      quorum: [{ name: "owners", approvers: { resolver: "codeowners" }, count: 2 }],
+    });
+  });
+
+  it("leaves the compiled factory it was given unchanged", async () => {
+    const factory = await compiled(CUSTOM);
+    const before = structuredClone(factory.get("acme.custom")?.approvals);
+    localFactory(factory, OWNER);
+    expect(factory.get("acme.custom")?.approvals).toEqual(before);
   });
 
   it("leaves an approval with named approvers as it is", async () => {
@@ -132,7 +154,24 @@ describe("wireLocalEffectors", () => {
     expect(result).toEqual({ ok: true, result: { local: true } });
   });
 
-  it("records a revert locally and says nothing was reverted", async () => {
+  it("refuses the Revert action on a merged run: no pull request can be opened", async () => {
+    const revert = wireLocalEffectors(local).effectors.find((e) => e.name === "github.revert");
+    const result = await revert?.apply(
+      {
+        ...request("github.revert", { reason: "the change broke the build" }),
+        stage: { id: "revert", attempt: 1 },
+        idempotencyKey: revertKeyOf("r_1"),
+      },
+      new AbortController().signal,
+    );
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "local_revert_unsupported" },
+      retryable: false,
+    });
+  });
+
+  it("records a workflow's revert stage locally and says nothing was reverted", async () => {
     const revert = wireLocalEffectors(local).effectors.find((e) => e.name === "github.revert");
     const result = await revert?.apply(
       request("github.revert", { reason: "the change broke the build" }),
