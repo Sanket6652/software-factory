@@ -93,14 +93,23 @@ export function requireSteerer(m: DecisionContext, actor: Principal) {
  * Waivers and resolutions: an override actor independent of the work. In team mode the override
  * actor is whoever may operate gates now (a maintainer or an admin), and independence compares
  * people by every alias they have had.
+ *
+ * `soloSettle`: solo mode has one person, who is often the requester too, so nobody independent
+ * could ever settle the gate (#376). There an override actor may settle it with a written reason
+ * even when they requested or started the run; the agent, the last pusher and anyone who took
+ * control still can't. Team mode ignores it.
  */
-export function requireOverride(m: DecisionContext, actor: Principal) {
+export function requireOverride(
+  m: DecisionContext,
+  actor: Principal,
+  { soloSettle = false }: { soloSettle?: boolean } = {},
+) {
   const p = parties(m);
-  if (
-    [p.requester, p.initiator, p.agent, p.lastPusher, ...p.contributors].some((x) =>
-      sameParty(m, x, actor),
-    )
-  )
+  const solo = soloSettle && !m.directory;
+  const excluded = solo
+    ? [p.agent, p.lastPusher, ...p.contributors]
+    : [p.requester, p.initiator, p.agent, p.lastPusher, ...p.contributors];
+  if (excluded.some((x) => sameParty(m, x, actor)))
     refuse(
       "separation_of_duties",
       "Separation of duties: a contributor, requester, initiator, agent or last pusher can't override a gate.",

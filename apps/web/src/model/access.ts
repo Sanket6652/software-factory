@@ -320,3 +320,18 @@ export function replicaBanner(node: NodeView | undefined, now: number): ReplicaB
     ...base,
   };
 }
+
+/**
+ * Why the viewer can't settle this inconclusive gate on a run they requested, or undefined when
+ * they may (#376). Solo mode has one person, so its owner may settle a soft_mandatory gate on
+ * their own run; team mode and hard gates keep separation of duties. The server decides.
+ */
+export function selfResolveRefusal(
+  viewer: Viewer,
+  enforcement: string,
+  requesterId: string | undefined,
+): string | undefined {
+  if (viewer.id !== requesterId) return undefined;
+  if (viewer.mode === "solo" && enforcement === "soft_mandatory") return undefined;
+  return "The requester can't settle a gate on their own run";
+}

@@ -321,9 +321,10 @@ describe("gates", () => {
       ok: false,
       error: { code: "reason_required" },
     });
+    // Solo mode: only an override actor settles a soft gate (solo-resolve.test.ts).
     expect(await t.act(runId, resolve, requester)).toMatchObject({
       ok: false,
-      error: { code: "separation_of_duties" },
+      error: { code: "not_eligible" },
     });
     expect(
       await t.act(runId, { ...resolve, artifactHash: `sha256:${"0".repeat(64)}` }, owner),

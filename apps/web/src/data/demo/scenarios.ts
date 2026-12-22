@@ -1699,6 +1699,56 @@ export function demoRuns(now: number, log: Log = { next: 1 }): AgentRun[] {
     ),
   );
 
+  // 18. A docs-only change the owner labelled: fail_to_pass can't decide, and a person settles it
+  {
+    const d = draft(log, now, {
+      n: "a30",
+      title: "Rename --token-file to --credentials in the README",
+      body: "The README's install section still names the old CLI flag.",
+      issue: 1071,
+      cls: "docs",
+      risk: "low",
+      age: 9,
+      triage: "triageReadme",
+      requester: OWNER,
+    });
+    triaged(d);
+    d.start("implement", 1, 2);
+    change(d, {
+      attempt: 1,
+      min: 6,
+      rows: {
+        fail_to_pass: {
+          result: "inconclusive",
+          summary: "no new or changed test file, so there is nothing to run on base",
+          detail: "README.md is the only file changed; fail_to_pass needs a test to compare.",
+        },
+        diff_limits: { summary: "+4 −4 in 1 file" },
+      },
+      readiness: {
+        state: "not_ready",
+        headline: "Waiting for a person: fail_to_pass is inconclusive",
+      },
+      claim: "The README names --credentials in all four places.",
+      files: [{ path: "README.md", added: 4, removed: 4, status: "modified" }],
+    });
+    d.done("implement", 1, 6, 0.08);
+    const detail = "fail_to_pass could not decide; a person settles it.";
+    d.status("running", "awaiting_input", 7, {
+      reason: "gate_inconclusive",
+      detail,
+      waiting: { owner: OWNER, deadline: iso(d.t0 + (7 + 7 * 24 * 60) * MIN) },
+    });
+    d.run.status = "awaiting_input";
+    d.run.reason = "gate_inconclusive";
+    d.run.detail = detail;
+    d.run.waiting = waiting(OWNER, d.t0 + 7 * MIN);
+    d.run.stages = rail("implement", "waiting", { skipPlan: true });
+    d.run.currentStage = "implement";
+    spend(d, 0.08, 5);
+    out.push(finish(d));
+  }
+
   return out;
 }
 

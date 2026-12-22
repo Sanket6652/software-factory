@@ -99,6 +99,10 @@ The states Wave 8's engine added (the Inbox lists them under "Moving on its own"
 - **Blocked on a failed gate** (`/runs/r_a14`): `fail_to_pass` failed three times, the retries are
   used up. No "Try again" (the engine refuses it): guide the agent, waive the soft-mandatory gate
   (not as the requester), or cancel. The Sandbox tab shows 2 of 2 gate retries used.
+- **An inconclusive gate** (`/runs/r_a30`): a docs-only change Avery Lin, the factory's owner,
+  labelled, so `fail_to_pass` had no test to compare. In the Gates tab, **Resolve gate…** settles it
+  as pass or fail with a written reason. In solo mode the owner may settle a soft-mandatory gate on
+  their own run; the team demo keeps separation of duties.
 - **A question for the requester** (`/runs/r_a15`): asked of Marco Rossi, who filed the issue. As
   Avery Lin, the factory's owner, you may answer it too, from the run or the Inbox.
 - **Transcripts** (Trace tab of any agent run): one per stage attempt, opened and fetched one at a

@@ -339,7 +339,10 @@ export function act(
         refuse("not_applicable", `${action.gate} wasn't inconclusive on this version.`);
       if (action.reason.trim().length < 10)
         refuse("reason_required", "A resolution needs a written reason of at least 10 characters.");
-      requireOverride(m, actor);
+      // Solo mode: the owner may settle a soft_mandatory gate on a run they requested.
+      requireOverride(m, actor, {
+        soloSettle: enforcementOf(m, p, action.gate) === "soft_mandatory",
+      });
       emit(m, "gate.inconclusive_resolved", {
         runId: s.runId,
         stage: p.stage,

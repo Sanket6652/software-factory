@@ -11,6 +11,9 @@ import { NOW } from "./helpers.ts";
 const STRANGER: Principal = { kind: "user", id: "u_jun", displayName: "Jun Kato" };
 
 const backend = (): DemoBackend => createDemoBackend({ now: () => NOW });
+/** The demo's owner-labelled docs run: what its fail_to_pass gate says now. */
+const b0 = (b: DemoBackend) =>
+  b.detail("r_a30", OWNER)?.evidence[0]?.gates.find((g) => g.name === "fail_to_pass")?.result;
 
 const expectValid = (
   kind: "RunSummary" | "EvidenceCard" | "Event" | "InboxItem" | "WorkItem",
@@ -511,6 +514,31 @@ describe("every other action kind", () => {
     expectAllValid(b);
   });
 
+  it("resolve_gate lets the solo owner settle a soft gate on their own run, not in a team (#376)", () => {
+    const settle = (b: DemoBackend, actor: Principal) => {
+      const row = b.peek("r_a30")?.evidence[0]?.gates.find((g) => g.name === "fail_to_pass");
+      if (!row) throw new Error("no row");
+      return b.act(
+        "r_a30",
+        {
+          kind: "resolve_gate",
+          gate: "fail_to_pass",
+          artifactHash: row.artifactHash,
+          pass: true,
+          reason: "Docs-only change; no test can fail on base.",
+        },
+        actor,
+      );
+    };
+    const team = createDemoBackend({ now: () => NOW, team: true });
+    expect(settle(team, OWNER)).toMatchObject({ code: "separation_of_duties" });
+    const solo = backend();
+    expect(b0(solo)).toBe("inconclusive");
+    expect(settle(solo, OWNER)).toEqual({ ok: true });
+    expect(b0(solo)).toBe("pass");
+    expectAllValid(solo);
+  });
+
   it("rerun_gate puts the gates back to running", () => {
     const b = backend();
     expect(b.act("r_a05", { kind: "rerun_gate", gate: "tests" }, OWNER)).toEqual({ ok: true });
@@ -539,7 +567,7 @@ describe("every other action kind", () => {
 describe("work items, the estimate and workflows", () => {
   it("lists every work item with its run, newest first", () => {
     const rows = backend().workItems();
-    expect(rows.length).toBe(17);
+    expect(rows.length).toBe(18);
     expect(rows[0]?.runIds).toEqual(["r_a01"]);
     for (const row of rows) expectValid("WorkItem", row.workItem);
   });

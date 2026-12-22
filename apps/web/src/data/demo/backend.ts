@@ -87,6 +87,8 @@ export type DemoBackendOptions = {
   /** The seeded runs; default: the nine demo scenarios */
   runs?: AgentRun[];
   log?: Log;
+  /** The team demo: separation of duties everywhere. Solo: the owner may settle a soft gate on their own run. */
+  team?: boolean;
 };
 
 const FINAL: ReadonlySet<RunStatus> = new Set<RunStatus>([
@@ -513,7 +515,13 @@ export function createDemoBackend(opts: DemoBackendOptions): DemoBackend {
         if (!found.found) return found.refusal;
         const { card, row } = found;
         if (q.reason.trim().length < 10) return refuse("reason_required");
-        if (actor.id === r.workItem.requester.id || actor.kind !== "user")
+        // Solo mode has one person: the owner settles a soft gate on their own run (#376)
+        const soloSettle =
+          q.kind === "resolve_gate" &&
+          !opts.team &&
+          actor.id === OWNER.id &&
+          row.enforcement === "soft_mandatory";
+        if ((actor.id === r.workItem.requester.id && !soloSettle) || actor.kind !== "user")
           return refuse("separation_of_duties");
         if (q.kind === "waive_gate") {
           if (

@@ -167,6 +167,7 @@ export function createFixtureClient(opts: FixtureClientOptions = {}): FixtureCli
     ? createDemoBackend({
         now: () => scheduler.now(),
         log,
+        team: true,
         runs: [
           ...demoRuns(scheduler.now(), log),
           ...phase2Runs(scheduler.now(), log),

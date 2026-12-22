@@ -1,9 +1,9 @@
 /**
  * Gates: the triage summary and evidence card (where and when the gates ran, the bundle hash, the counts and the
  * card-level evidence), then one evidence block per gate on the current version with its findings,
- * flaky and cached flags, the command that reproduces it and links to its evidence. Re-run and (for
- * soft gates only) a recorded waiver, when the client can do them. Results on earlier versions are
- * kept but marked as not counting.
+ * flaky and cached flags, the command that reproduces it and links to its evidence. Re-run, (for
+ * soft gates only) a recorded waiver, and settling an inconclusive gate as pass or fail, when the
+ * client can do them. Results on earlier versions are kept but marked as not counting.
  */
 import { useState } from "react";
 import { ReadinessHeadline } from "../../components/agent/Readiness.tsx";
@@ -14,9 +14,11 @@ import { Button } from "../../components/ui/button.tsx";
 import { Card, CardContent, CardHeader } from "../../components/ui/card.tsx";
 import { CodeBlock } from "../../components/ui/code-block.tsx";
 import { Dialog } from "../../components/ui/dialog.tsx";
+import { SegmentedControl } from "../../components/ui/segmented-control.tsx";
 import { toast } from "../../components/ui/toaster.tsx";
-import { useCaps, useFactory, useMe } from "../../data/react.tsx";
+import { useCaps, useFactory, useMe, useViewer } from "../../data/react.tsx";
 import { plural } from "../../lib/format.ts";
+import { selfResolveRefusal } from "../../model/access.ts";
 import { currentEvidence } from "../../model/approval.ts";
 import { reasonCheck } from "../../model/decisions.ts";
 import { short } from "../../model/events.ts";
@@ -217,8 +219,10 @@ function EvidenceCardSummary({ run, current }: { run: RunDetail; current: GateEv
 export function GatesTab({ run }: { run: RunDetail }) {
   const { client } = useFactory();
   const me = useMe();
+  const viewer = useViewer();
   const caps = useCaps(run.requesterId);
   const [waiving, setWaiving] = useState<GateEvidence | null>(null);
+  const [resolving, setResolving] = useState<GateEvidence | null>(null);
   const [attentionOnly, setAttentionOnly] = useState(false);
   const hash = run.artifact?.hash;
   if (!hash) return <p className="sf-muted">No artifact, so no gates yet.</p>;
@@ -236,6 +240,7 @@ export function GatesTab({ run }: { run: RunDetail }) {
   const ended = run.verifyOnly === true && ENDED.has(run.state);
   const canRerun = caps.actions.has("rerun_gate") && !ended;
   const canWaiveAtAll = caps.actions.has("waive");
+  const canResolveAtAll = caps.actions.has("resolve_gate") && !ENDED.has(run.state);
   const showCard =
     run.verifyOnly === true || run.evidenceHash !== undefined || run.verifier !== undefined;
 
@@ -299,6 +304,10 @@ export function GatesTab({ run }: { run: RunDetail }) {
           const s = semanticOfGate(e.result, e.enforcement);
           const failed = isFailing(e);
           const canWaive = canWaiveAtAll && e.enforcement === "soft_mandatory" && failed;
+          const canResolve = canResolveAtAll && e.result === "inconclusive";
+          const resolveRefusal = canResolve
+            ? selfResolveRefusal(viewer, e.enforcement, run.requesterId)
+            : undefined;
           const simulation = e.kind === "builtin.agentrail_simulation";
           const showRerun =
             canRerun &&
@@ -392,7 +401,7 @@ export function GatesTab({ run }: { run: RunDetail }) {
                     Waived by {e.waiver.by}: {e.waiver.reason}
                   </p>
                 )}
-                {(showRerun || canWaive) && (
+                {(showRerun || canWaive || canResolve) && (
                   <div className="sf-row-actions">
                     {showRerun && (
                       <Button size="sm" variant="secondary" onClick={() => rerun(e.gate)}>
@@ -412,6 +421,17 @@ export function GatesTab({ run }: { run: RunDetail }) {
                         onClick={() => setWaiving(e)}
                       >
                         Waive gate…
+                      </Button>
+                    )}
+                    {canResolve && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={resolveRefusal !== undefined}
+                        title={resolveRefusal}
+                        onClick={() => setResolving(e)}
+                      >
+                        Resolve gate…
                       </Button>
                     )}
                   </div>
@@ -438,6 +458,9 @@ export function GatesTab({ run }: { run: RunDetail }) {
         </details>
       )}
       {waiving && <WaiveDialog gate={waiving} runId={run.id} onClose={() => setWaiving(null)} />}
+      {resolving && (
+        <ResolveDialog gate={resolving} runId={run.id} onClose={() => setResolving(null)} />
+      )}
     </div>
   );
 }
@@ -491,6 +514,75 @@ function WaiveDialog({
         value={reason}
         onChange={setReason}
       />
+    </Dialog>
+  );
+}
+
+/** Settle an inconclusive gate as pass or fail, with a written reason, on the version shown. */
+function ResolveDialog({
+  gate,
+  runId,
+  onClose,
+}: {
+  gate: GateEvidence;
+  runId: string;
+  onClose: () => void;
+}) {
+  const { client } = useFactory();
+  const [outcome, setOutcome] = useState<"pass" | "fail">("fail");
+  const [reason, setReason] = useState("");
+  const send = async () => {
+    // The resolution names the version it is for: the server refuses it if that isn't current
+    const r = await client.act(runId, {
+      kind: "resolve_gate",
+      gate: gate.gate,
+      artifactHash: gate.artifactHash,
+      pass: outcome === "pass",
+      reason: reason.trim(),
+    });
+    if (r.ok) {
+      toast.success(`${gate.gate} settled as ${outcome}`, {
+        description: "The resolution and its reason are recorded on the run.",
+      });
+      onClose();
+    } else toast.error(r.error);
+  };
+  return (
+    <Dialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={`Resolve ${gate.gate}`}
+      description="The gate couldn't decide. Settle it as pass or fail on this version, with a written reason."
+      footer={
+        <>
+          <Button variant="secondary" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button variant="destructive" disabled={!reasonCheck(reason).enabled} onClick={send}>
+            Resolve gate as {outcome}
+          </Button>
+        </>
+      }
+    >
+      <div className="sf-stack">
+        <p className="sf-muted">{gate.summary}</p>
+        <SegmentedControl<"pass" | "fail">
+          aria-label="Resolution"
+          fullWidth
+          value={outcome}
+          onChange={setOutcome}
+          options={[
+            { value: "fail", label: "Fail" },
+            { value: "pass", label: "Pass" },
+          ]}
+        />
+        <ReasonInput
+          label="Reason"
+          hint="Recorded with the resolution on the run's timeline."
+          value={reason}
+          onChange={setReason}
+        />
+      </div>
     </Dialog>
   );
 }

@@ -9,6 +9,7 @@ import { createDemoConnections } from "../src/data/demo/connections.ts";
 import { OWNER } from "../src/data/demo/scenarios.ts";
 import { createFixtureClient } from "../src/data/fixture-client.ts";
 import { FactoryProvider } from "../src/data/react.tsx";
+import { selfResolveRefusal, soloViewer } from "../src/model/access.ts";
 import { blockedActions, noRetryReason } from "../src/model/phase.ts";
 import type { GateEvidence } from "../src/model/types.ts";
 import { ConnectionsScreen } from "../src/screens/ConnectionsScreen.tsx";
@@ -95,6 +96,40 @@ describe("gate triage", () => {
     expect(html).toContain("Waive gate…");
     expect(html).toContain("Reproduce");
     expect(html).toContain("earlier versions");
+  });
+});
+
+describe("settling an inconclusive gate (#376)", () => {
+  const docsRun = () => {
+    const run = createDemoBackend({ now: () => NOW }).detail("r_a30", OWNER);
+    if (!run) throw new Error("Expected the inconclusive demo run");
+    return toRunDetail(run);
+  };
+
+  it("offers Resolve gate on an inconclusive gate, enabled for the solo owner on their own run", () => {
+    const run = docsRun();
+    expect(run.requesterId).toBe(OWNER.id);
+    const html = within(createElement(GatesTab, { run }));
+    const card = html.slice(html.indexOf('data-gate="fail_to_pass"'));
+    const button = card.slice(card.lastIndexOf("<button", card.indexOf("Resolve gate…")));
+    expect(button).toContain("Resolve gate…");
+    expect(button.slice(0, button.indexOf(">"))).not.toContain("disabled");
+    // Only the inconclusive gate offers it
+    expect(html.match(/>Resolve gate…</g)).toHaveLength(1);
+  });
+
+  it("hides it once the run has ended", () => {
+    const html = within(createElement(GatesTab, { run: { ...docsRun(), state: "canceled" } }));
+    expect(html).not.toContain("Resolve gate…");
+  });
+
+  it("keeps separation of duties in team mode and for hard gates", () => {
+    const solo = soloViewer("u_avery");
+    const team = { ...solo, mode: "team" as const };
+    expect(selfResolveRefusal(solo, "soft_mandatory", "u_avery")).toBeUndefined();
+    expect(selfResolveRefusal(solo, "hard_mandatory", "u_avery")).toMatch(/requester/);
+    expect(selfResolveRefusal(team, "soft_mandatory", "u_avery")).toMatch(/requester/);
+    expect(selfResolveRefusal(team, "soft_mandatory", "u_marco")).toBeUndefined();
   });
 });
 

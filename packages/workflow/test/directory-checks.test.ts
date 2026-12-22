@@ -386,6 +386,28 @@ describe("team mode: overriding a gate", () => {
     expect((await t.events(runId)).some((e) => e.type === "gate.waived")).toBe(true);
     expect((await t.checkLog()).matches).toBe(true);
   });
+
+  it("keeps independence for an inconclusive soft gate, unlike solo mode (#376)", async () => {
+    const { t, preview, act, submit } = await team({
+      gates: [{ outcome: "inconclusive", gate: "fail_to_pass" }],
+    });
+    const runId = await submit(MAX, "team-resolve");
+    const v = await t.view(runId);
+    expect(v.current.kind).toBe("inconclusive");
+    const resolve: RunActionRequest = {
+      kind: "resolve_gate",
+      gate: "fail_to_pass",
+      artifactHash: v.artifacts.change?.hash as string,
+      pass: true,
+      reason: "Docs-only change; no test can fail before it.",
+    };
+    // Max operates gates, but requested this run.
+    expect(await preview(runId, resolve, MAX, PROOF.max)).toBe("separation_of_duties");
+    expect(await preview(runId, resolve, RHEA, PROOF.rhea)).toBe("not_eligible");
+    expect(await act(runId, resolve, OLIVIA, PROOF.olivia)).toBeGreaterThan(0);
+    expect((await t.events(runId)).some((e) => e.type === "gate.inconclusive_resolved")).toBe(true);
+    expect((await t.checkLog()).matches).toBe(true);
+  });
 });
 
 describe("solo mode is Phase 1's", () => {
