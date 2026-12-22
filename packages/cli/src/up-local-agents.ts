@@ -1,4 +1,5 @@
 import type { GateRef, Principal, Stage } from "@agentrail/contracts";
+import { createWorkIntake, type WorkIntakePollOptions } from "@agentrail/intake";
 import {
   type CompiledFactory,
   type CompiledWorkflow,
@@ -36,17 +37,14 @@ export function localFactory(factory: CompiledFactory, owner: Principal): Compil
       else if (stage.kind === "loop") stage.body.forEach(offlineStage);
     }
     definition.spec.stages.forEach(offlineStage);
-    // Only the local owner can review through this server. The stock CODEOWNERS policies
-    // otherwise point to forge identities, or may exclude the owner as the requester.
-    if (w.pin.name === "dev.issue-to-pr" || w.source.extends?.startsWith("dev.issue-to-pr@")) {
-      for (const name of ["review", "review_high"]) {
-        const policy = approvals[name];
-        if (policy?.approvers?.resolver !== "codeowners" || policy.quorum) continue;
-        policy.approvers = { static: [`user:${owner.id}`] };
-        policy.exclude = ["agent", "last_pusher"];
-        policy.count = 1;
-        if (definition.spec.approvals?.[name]) definition.spec.approvals[name] = policy;
-      }
+    // Only the local owner can review through this server. A CODEOWNERS policy otherwise points
+    // to forge identities, or may exclude the owner as the requester, in any workflow (#377).
+    for (const [name, policy] of Object.entries(approvals)) {
+      if (policy.approvers?.resolver !== "codeowners" || policy.quorum) continue;
+      policy.approvers = { static: [`user:${owner.id}`] };
+      policy.exclude = ["agent", "last_pusher"];
+      policy.count = 1;
+      if (definition.spec.approvals?.[name]) definition.spec.approvals[name] = policy;
     }
     // The local workflow always waits for a human to approve a change.
     if (definition.spec.autonomy) definition.spec.autonomy.mode = "approve";
@@ -74,6 +72,25 @@ export function localFactory(factory: CompiledFactory, owner: Principal): Compil
       );
     },
   };
+}
+
+/** `--local` has no GitHub, but its schedules still fire (#377). Without an issue source the
+ * intake reads nothing from a forge, and has no rejection to reply to. */
+export function localIntake(
+  options: Omit<WorkIntakePollOptions, "host" | "baseUrl" | "tokenProvider" | "notifyRejected">,
+) {
+  return createWorkIntake({
+    ...options,
+    host: "local",
+    baseUrl: "https://github.invalid",
+    tokenProvider: {
+      readOnly: true,
+      getToken: async () => ({
+        ok: false,
+        error: { status: 0, message: "--local has no GitHub connection" },
+      }),
+    },
+  });
 }
 
 export function wireLocalEffectors(local: Awaited<ReturnType<typeof openLocalGit>>) {
@@ -124,5 +141,19 @@ export function wireLocalEffectors(local: Awaited<ReturnType<typeof openLocalGit
       };
     },
   );
+  // A comment or a revert has no forge to reach: each is recorded in the run, and a revert says
+  // nothing was reverted (the approved branch stays; the owner deletes it if they want to).
+  for (const [name, result] of [
+    ["comment", { local: true }],
+    ["revert", { local: true, reverted: false }],
+  ] as const)
+    effectors.push({
+      name: `github.${name}`,
+      requiresApproval: false,
+      guarantee: "idempotent",
+      async apply() {
+        return { ok: true, result: { ...result } };
+      },
+    });
   return { effectors, checks: undefined, setBaseUrl: () => {} };
 }

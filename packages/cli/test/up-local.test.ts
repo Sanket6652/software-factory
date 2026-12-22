@@ -5,7 +5,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { type HarnessFactory, HEADINGS } from "@agentrail/agent-stage";
-import { API_ROUTES, type RunDetailResponse, type WorkItemCreated } from "@agentrail/contracts";
+import {
+  API_ROUTES,
+  type RunDetailResponse,
+  type RunsResponse,
+  type WorkItemCreated,
+} from "@agentrail/contracts";
 import { claudeCodeProtocol, createExecDriver, sandboxProcessRunner } from "@agentrail/harness";
 import { FAKE_HARNESS_PATH, FIXTURES_DIR } from "@agentrail/harness/testkit/support";
 import { serveNode } from "@agentrail/server/serve-node";
@@ -157,6 +162,18 @@ extends: dev.issue-to-pr@1
 spec:
   stages:
     - { id: implement, gates: [protected_paths, tests, required_checks] }
+`;
+
+// A nightly schedule whose only stage comments: no GitHub, and no agent to run.
+const SCHEDULED = `apiVersion: factory/v1beta1
+kind: WorkflowTemplate
+metadata: { name: acme.nightly, version: 1 }
+spec:
+  intake:
+    sources:
+      - { type: schedule.cron, filter: { cron: "0 6 * * *", title: Nightly note } }
+  stages:
+    - { id: note, kind: effect, effector: github.comment, with: { body: Nightly run } }
 `;
 
 function localArgs() {
@@ -364,4 +381,81 @@ describe("factory up --agents --local", () => {
       await rm(dir, { recursive: true, force: true });
     }
   }, 45_000);
+
+  it("starts a scheduled run without GitHub and records its comment stage locally", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "sf-local-cron-"));
+    const checkout = join(dir, "checkout");
+    const state = join(dir, "state");
+    const binary = process.env.FACTORY_NET_BIN;
+    const proxy = binary ? undefined : await testGitProxy(join(state, "local-checkout.git"));
+    let clock = Date.parse("2026-12-21T05:59:30Z");
+    let close: (() => Promise<void>) | undefined;
+    try {
+      await mkdir(join(checkout, ".factory", "runners"), { recursive: true });
+      await mkdir(join(checkout, ".factory", "workflows"));
+      await writeFile(join(checkout, ".factory", "factory.yaml"), FACTORY);
+      await writeFile(join(checkout, ".factory", "runners", "default.yaml"), RUNNER);
+      await writeFile(join(checkout, ".factory", "workflows", "nightly.yaml"), SCHEDULED);
+      await git(checkout, ["init", "-b", "main"]);
+      await git(checkout, ["add", "."]);
+      await git(checkout, [
+        "-c",
+        "user.name=Acme",
+        "-c",
+        "user.email=acme@example.test",
+        "commit",
+        "-m",
+        "Factory",
+      ]);
+      const warnings: string[] = [];
+      const started = await startUp(
+        { ...localArgs(), stateDir: state },
+        {
+          cwd: checkout,
+          serve: serveNode,
+          openStore: (path) => openSqlite(sqlite.open, path),
+          out: () => {},
+          err: (warning) => warnings.push(warning),
+          stop: new Promise(() => {}),
+          agents: {
+            env: { PATH: process.env.PATH, FACTORY_NET_BIN: binary },
+            ...(proxy && { gitProxy: proxy.proxy }),
+            now: () => clock,
+            pollMs: 25,
+          },
+        },
+      );
+      if (!started.ok) throw new Error(started.message);
+      const { url, agents } = started.started;
+      close = started.started.close;
+      const runs = async () =>
+        (await (await fetch(`${url}${API_ROUTES.runs}`)).json()) as RunsResponse;
+      await agents?.pollOnce(); // a new schedule starts counting now
+      expect(await runs()).toEqual([]);
+      clock = Date.parse("2026-12-21T06:00:30Z");
+      await agents?.pollOnce(); // 06:00 is due
+      const [scheduled] = await runs();
+      if (!scheduled) throw new Error(`expected a scheduled run; warnings: ${warnings}`);
+      const runPath = API_ROUTES.run.replace(":id", scheduled.id);
+      let detail = (await (await fetch(`${url}${runPath}`)).json()) as RunDetailResponse;
+      for (let i = 0; i < 200 && detail.run.status !== "succeeded"; i++) {
+        await new Promise((done) => setTimeout(done, 25));
+        detail = (await (await fetch(`${url}${runPath}`)).json()) as RunDetailResponse;
+      }
+      expect({ status: detail.run.status, warnings }).toMatchObject({ status: "succeeded" });
+      expect(detail.events).toContainEqual(
+        expect.objectContaining({
+          type: "effect.succeeded",
+          payload: expect.objectContaining({
+            effect: "github.comment",
+            result: { local: true },
+          }),
+        }),
+      );
+    } finally {
+      await close?.();
+      await proxy?.stop();
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 30_000);
 });
