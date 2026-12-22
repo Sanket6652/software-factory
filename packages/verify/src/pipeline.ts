@@ -56,7 +56,7 @@ import {
 } from "./evaluators.ts";
 import { memoryEvidenceSink } from "./evidence.ts";
 import { verifyRunIdFor, workItemIdFor } from "./ids.ts";
-import { matchPullRequest, PULL_REQUEST_SOURCE } from "./intake.ts";
+import { type CelEvaluator, matchPullRequest, PULL_REQUEST_SOURCE } from "./intake.ts";
 import { withRunLock, withSimulationLock } from "./lock.ts";
 import type { VerifyFact, VerifyLog } from "./log.ts";
 import { countReopens, localPeriod } from "./periods.ts";
@@ -78,6 +78,8 @@ export type PullRequestVerifierDeps = {
   host?: string;
   /** Loads `.factory/` at the PR's base revision (see `baseConfigLoader`). */
   loadConfig: ConfigLoader;
+  /** Evaluates intake sources' `when`. Without it, a source with `when` is skipped. */
+  cel?: CelEvaluator;
   log: VerifyLog;
   verifier?: VerifierSettings;
   /** Where gate evidence goes (default: memory). */
@@ -274,7 +276,10 @@ export function createPullRequestVerifier(deps: PullRequestVerifierDeps): Verify
     const config = loaded.config;
 
     // 4. Intake: which source admits it, and the workflow's gates.
-    const match = matchPullRequest(config.factory, change);
+    const match = matchPullRequest(config.factory, change, {
+      headSlug: read.value.headSlug,
+      ...(deps.cel ? { cel: deps.cel } : {}),
+    });
     if (!match.matched) return skipped(match.reason, match.detail);
     const resolved = await resolveVerifyPlan(config, match.source.workflow);
     if (!resolved.ok) return { ok: false, error: resolved.error };

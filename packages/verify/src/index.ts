@@ -55,7 +55,14 @@ export {
   readFactoryTree,
 } from "./git-tree.ts";
 export { verifyRunIdFor, workItemIdFor } from "./ids.ts";
-export { type IntakeMatch, loginGlob, matchPullRequest, PULL_REQUEST_SOURCE } from "./intake.ts";
+export {
+  type CelEvaluator,
+  type IntakeMatch,
+  loginGlob,
+  type MatchOptions,
+  matchPullRequest,
+  PULL_REQUEST_SOURCE,
+} from "./intake.ts";
 export {
   type AppendableSource,
   memoryVerifyLog,

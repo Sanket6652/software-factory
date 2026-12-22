@@ -51,6 +51,16 @@ function work(): CelShape {
   return workShape;
 }
 
+/** What verify intake binds as `pr` for a github.pull_request source (`matchPullRequest`). */
+const PULL_REQUEST: CelShape = fromValue({
+  draft: false,
+  baseRef: "",
+  headRef: "",
+  isFork: false,
+  labels: [""],
+  author: "",
+});
+
 const runLevel = (): Shapes => ({
   work: work(),
   change: BUILTIN.change,
@@ -451,12 +461,18 @@ export function scopeAt(
     case "ApprovalPolicy":
       built = approvalScope(world, undefined, entry.name ?? "", spec, seg.slice(1));
       break;
-    case "Factory":
+    case "Factory": {
+      const intake = isRec(spec.intake) ? spec.intake : {};
+      const sources = Array.isArray(intake.sources) ? intake.sources : [];
+      const source = seg[1] === "intake" ? sources[Number(seg[3])] : undefined;
       built =
-        seg[1] === "intake"
-          ? { shapes: { event: BUILTIN.event, work: work() }, hints: new Map() }
-          : { shapes: { work: work() }, hints: new Map() };
+        seg[1] !== "intake"
+          ? { shapes: { work: work() }, hints: new Map() }
+          : isRec(source) && source.type === "github.pull_request"
+            ? { shapes: { event: BUILTIN.event, pr: PULL_REQUEST }, hints: new Map() }
+            : { shapes: { event: BUILTIN.event, work: work() }, hints: new Map() };
       break;
+    }
     case "ModelRouter":
       built = {
         shapes: {

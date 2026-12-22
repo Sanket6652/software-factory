@@ -23,6 +23,7 @@ import {
   workItemIdFor,
 } from "../src/index.ts";
 import {
+  cel,
   type FixtureRepo,
   factoryFiles,
   fakeGitHub,
@@ -321,6 +322,40 @@ spec:
           `work_item:${await workItemIdFor("github.com", SLUG, 13)}`,
         ]),
       );
+    } finally {
+      await gh.close();
+    }
+  });
+
+  it("evaluates the source's `when` with the injected evaluator and the PR's head repository", async () => {
+    await repo.checkout(base);
+    const sameRepoOnly = await repo.commit(
+      factoryFiles({
+        ".factory/factory.yaml": (factoryFiles()[".factory/factory.yaml"] as string).replace(
+          "admission: { ignore_bots: false }",
+          `admission: { ignore_bots: false }\n        when: "!pr.isFork && pr.baseRef == 'main'"`,
+        ),
+      }),
+    );
+    const head = await repo.commit({ "src/app.txt": "two\n" });
+    const fork = {
+      number: 16,
+      base: sameRepoOnly,
+      head,
+      labels: LABEL,
+      headRepo: "someone/widgets",
+    };
+    const { gh, verify } = await setup([fork], { cel });
+    try {
+      // Evaluated, not skipped for want of an evaluator, and pr.isFork was bound.
+      expect(await verify({ repo: SLUG, number: 16 }, { signal: signal() })).toMatchObject({
+        ok: true,
+        value: {
+          status: "skipped",
+          reason: "no_matching_source",
+          detail: expect.stringContaining("source verify_prs's `when` isn't true"),
+        },
+      });
     } finally {
       await gh.close();
     }

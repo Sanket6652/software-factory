@@ -24,6 +24,7 @@ import { parse } from "yaml";
 import { gitAuthFor, judgeFrom } from "./gate.ts";
 import { loadFactoryConfig } from "./gate-config.ts";
 import { selectApp, unwrap } from "./github-app.ts";
+import { intakeCel } from "./intake-cel.ts";
 import type { UpArgs } from "./up-args.ts";
 
 export interface VerifyRuntime {
@@ -114,6 +115,7 @@ function pipelineVerifier(
     github,
     host: connection.host,
     loadConfig: baseConfigLoader((dir) => loadFactoryConfig(dir), { gitAuth }),
+    cel: intakeCel,
     log: sourceVerifyLog(source),
     verifier: { isolation: "docker", gitAuth },
     evidence: directoryEvidenceSink(

@@ -87,7 +87,14 @@ export async function readPullRequest(
   slug: string,
   number: number,
   signal?: AbortSignal,
-): Promise<Result<{ change: Change; reader: ChangeReader }>> {
+): Promise<
+  Result<{
+    change: Change;
+    reader: ChangeReader;
+    /** "owner/name" of the head repository: a fork's, or the base repository's. */
+    headSlug: string;
+  }>
+> {
   let root: string;
   try {
     root = repoPath(slug);
@@ -127,7 +134,11 @@ export async function readPullRequest(
     files: files.value,
     artifactHash: `sha256:${createHash("sha256").update(canonical).digest("hex")}`,
   };
-  return success({ change, reader: createChangeReader(client, change, headSlug, signal) });
+  return success({
+    change,
+    reader: createChangeReader(client, change, headSlug, signal),
+    headSlug,
+  });
 }
 export function createChangeReader(
   client: GitHubClient,

@@ -62,6 +62,7 @@ import { defaultWorkflow } from "./baseline.ts";
 import { defaultSeams } from "./defaults.ts";
 import { GATE_EXIT, type GateRunArgs } from "./gate-args.ts";
 import { allowDirect, loadFactoryConfig } from "./gate-config.ts";
+import { intakeCel } from "./intake-cel.ts";
 import { allEvents, openLog, type StoreRuntime } from "./ledger.ts";
 
 const exec = promisify(execFile);
@@ -486,6 +487,7 @@ export async function gateRun(args: GateRunArgs, rt: GateRuntime): Promise<numbe
         ...(localRepo ? { localRepo } : {}),
         gitAuth,
       }),
+      cel: intakeCel,
       log: sourceVerifyLog(log.source),
       verifier: {
         isolation: args.isolation,

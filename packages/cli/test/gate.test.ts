@@ -422,6 +422,36 @@ spec:
     }
   });
 
+  it("evaluates an intake source's `when` against the PR", async () => {
+    await repo.checkout(base);
+    const sameRepoOnly = await repo.commit(
+      factoryFiles({
+        ".factory/factory.yaml": (factoryFiles()[".factory/factory.yaml"] as string).replace(
+          "admission: { ignore_bots: false }",
+          `admission: { ignore_bots: false }\n        when: "!pr.isFork"`,
+        ),
+      }),
+    );
+    const head = await repo.commit({ "src/app.txt": "two\n" });
+    const gh = await fakeGitHub(repo, [
+      await fakePull(repo, {
+        number: 9,
+        base: sameRepoOnly,
+        head,
+        labels: LABEL,
+        headRepo: "someone/widgets",
+      }),
+    ]);
+    try {
+      const io = runtime(gh.fake.baseUrl);
+      expect(await gateRun(args(9), io.rt)).toBe(GATE_EXIT.satisfied);
+      expect(io.text()).toContain("skipped (no_matching_source)");
+      expect(io.text()).toContain("source verify_prs's `when` isn't true");
+    } finally {
+      await gh.close();
+    }
+  });
+
   it("exits 2 without credentials or with a bad command line", async () => {
     const io = runtime("http://127.0.0.1:9");
     io.rt.env = {};

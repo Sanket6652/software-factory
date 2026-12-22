@@ -2,11 +2,13 @@ import type { FactorySpec } from "@agentrail/contracts";
 import type { Change } from "@agentrail/gates";
 import { describe, expect, it } from "vitest";
 import {
+  type CelEvaluator,
   type FactoryConfig,
   loginGlob,
   matchPullRequest,
   resolveVerifyPlan,
 } from "../src/index.ts";
+import { cel } from "./support.ts";
 
 const change = (over: Partial<Change> = {}): Change => ({
   artifactHash: `sha256:${"a".repeat(64)}`,
@@ -127,6 +129,121 @@ describe("matchPullRequest", () => {
 
   it("matches every PR when a source has no filter", () => {
     expect(matchPullRequest(factory([source()]), change()).matched).toBe(true);
+  });
+});
+
+describe("matchPullRequest with a `when` expression", () => {
+  const verify = (when: string, over: Record<string, unknown> = {}) =>
+    factory([source({ when, filter: { labels: ["factory:verify"] }, ...over })]);
+  const labelled = (over: Partial<Change> = {}) => change({ labels: ["factory:verify"], ...over });
+
+  it("matches when the expression is true", () => {
+    expect(matchPullRequest(verify("pr.baseRef == 'main'"), labelled(), { cel })).toMatchObject({
+      matched: true,
+      because: 'label "factory:verify" and `when`',
+    });
+  });
+
+  it("doesn't match when the expression is false, and says so", () => {
+    const result = matchPullRequest(
+      verify("pr.baseRef == 'main'"),
+      labelled({ base: { ref: "release/2.x", sha: "b".repeat(40) } }),
+      { cel },
+    );
+    expect(result).toMatchObject({ matched: false, reason: "no_matching_source" });
+    expect(!result.matched && result.detail).toContain("source verify_prs's `when` isn't true");
+  });
+
+  it("still needs the filter to match before it evaluates `when`", () => {
+    const calls: string[] = [];
+    const counting: CelEvaluator = (expression, bindings) => {
+      calls.push(expression);
+      return cel(expression, bindings);
+    };
+    expect(matchPullRequest(verify("true"), change(), { cel: counting }).matched).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("binds the pull request's fields", () => {
+    const seen: Record<string, unknown>[] = [];
+    const recording: CelEvaluator = (expression, bindings) => {
+      seen.push(bindings);
+      return cel(expression, bindings);
+    };
+    const pr = labelled({
+      author: { login: "octo-dev", kind: "user" },
+      pullRequest: { number: 7, title: "t", body: "", url: "u", draft: false },
+    });
+    matchPullRequest(verify("true"), pr, { cel: recording, headSlug: "fork-owner/widgets" });
+    expect(seen).toEqual([
+      {
+        pr: {
+          draft: false,
+          baseRef: "main",
+          headRef: "topic",
+          isFork: true,
+          labels: ["factory:verify"],
+          author: "octo-dev",
+        },
+        event: { type: "github.pull_request", source: "verify_prs" },
+      },
+    ]);
+    seen.length = 0;
+    matchPullRequest(factory([source({ id: undefined, when: "true" })]), pr, { cel: recording });
+    expect(seen[0]).toMatchObject({ event: { source: "#1" } });
+    expect(seen[0]?.pr).not.toHaveProperty("isFork");
+  });
+
+  it("tells a fork from a branch in the same repository, without case", () => {
+    const notFork = "!pr.isFork";
+    expect(
+      matchPullRequest(verify(notFork), labelled(), { cel, headSlug: "Acme/Widgets" }).matched,
+    ).toBe(true);
+    expect(
+      matchPullRequest(verify(notFork), labelled(), { cel, headSlug: "someone/widgets" }).matched,
+    ).toBe(false);
+  });
+
+  it("fails closed when the fork is unknown: pr.isFork isn't bound", () => {
+    const result = matchPullRequest(verify("!pr.isFork"), labelled(), { cel });
+    expect(result).toMatchObject({ matched: false, reason: "no_matching_source" });
+    expect(!result.matched && result.detail).toContain("its `when` expression failed");
+  });
+
+  it("fails closed on an expression that doesn't compile, and gives the error", () => {
+    const result = matchPullRequest(verify("pr.baseRef = 'main'"), labelled(), { cel });
+    expect(result).toMatchObject({ matched: false, reason: "no_matching_source" });
+    expect(!result.matched && result.detail).toMatch(
+      /source verify_prs was skipped: its `when` expression failed: .+/,
+    );
+  });
+
+  it("matches only on exactly true, not on a truthy value", () => {
+    expect(matchPullRequest(verify("pr.labels"), labelled(), { cel }).matched).toBe(false);
+    expect(matchPullRequest(verify("1"), labelled(), { cel }).matched).toBe(false);
+  });
+
+  it("skips the source when no evaluator is given", () => {
+    const result = matchPullRequest(verify("true"), labelled());
+    expect(result).toMatchObject({ matched: false, reason: "no_matching_source" });
+    expect(!result.matched && result.detail).toContain("no CEL evaluator");
+  });
+
+  it("lets a later source match after an earlier one's `when` is false", () => {
+    const f = factory([
+      source({ id: "main_only", when: "pr.baseRef == 'main'" }),
+      source({ id: "everything" }),
+    ]);
+    const onRelease = change({ base: { ref: "release", sha: "b".repeat(40) } });
+    expect(matchPullRequest(f, onRelease, { cel })).toMatchObject({ matched: true, index: 1 });
+  });
+
+  it("checks admission after `when`", () => {
+    const bot = labelled({ author: { login: "renovate[bot]", kind: "bot" } });
+    expect(matchPullRequest(verify("true"), bot, { cel })).toMatchObject({
+      matched: false,
+      reason: "admission_rejected",
+    });
   });
 });
 

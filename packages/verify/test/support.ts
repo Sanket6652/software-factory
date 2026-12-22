@@ -8,6 +8,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { promisify } from "node:util";
+import { compile, evaluate, fromValue } from "@agentrail/cel";
 import type { FactorySpec, GateSpec, RunnerSpec } from "@agentrail/contracts";
 import { createGitHubClient, type GitHubClient } from "@agentrail/github";
 import {
@@ -17,9 +18,18 @@ import {
   type FakeRepo,
 } from "@agentrail/github/testing";
 import { parse } from "yaml";
-import type { FactoryConfig, LoadConfigResult } from "../src/index.ts";
+import type { CelEvaluator, FactoryConfig, LoadConfigResult } from "../src/index.ts";
 
 const exec = promisify(execFile);
+
+/** The CLI's `intakeCel`: each binding declared by its value. */
+export const cel: CelEvaluator = (expression, bindings) => {
+  const variables = Object.fromEntries(Object.entries(bindings).map(([k, v]) => [k, fromValue(v)]));
+  const compiled = compile(expression, { variables } as never);
+  if (!compiled.ok) return { ok: false, error: compiled.errors[0]?.message ?? "invalid" };
+  const result = evaluate(compiled.program, bindings);
+  return result.ok ? { ok: true, value: result.value } : { ok: false, error: result.error.message };
+};
 export const SLUG = "acme/widgets";
 export const TOKEN = "test-token-verify";
 
@@ -116,6 +126,8 @@ export type PrSpec = {
   draft?: boolean;
   title?: string;
   body?: string;
+  /** "owner/name" of the head repository, for a PR from a fork. */
+  headRepo?: string;
 };
 
 export async function fakePull(repo: FixtureRepo, spec: PrSpec): Promise<FakePR> {
@@ -128,7 +140,11 @@ export async function fakePull(repo: FixtureRepo, spec: PrSpec): Promise<FakePR>
     user: spec.author ?? { login: "octo-dev", type: "User" },
     labels: spec.labels ?? [],
     base: { ref: "main", sha: spec.base },
-    head: { ref: `topic-${spec.number}`, sha: spec.head },
+    head: {
+      ref: `topic-${spec.number}`,
+      sha: spec.head,
+      ...(spec.headRepo ? { repo: spec.headRepo } : {}),
+    },
     files,
     diff,
   };

@@ -14,8 +14,15 @@
  * - `requester_roles` is not checked for pull requests: verifying reads the PR and writes only a
  *   check run, and adding a label already needs triage access on GitHub. (Issue intake, in 1b,
  *   checks roles.)
- * - A source with a `when` expression or an unknown filter field is skipped, and the reason is
- *   given: fail closed rather than match on a rule this version can't read.
+ * - `when` (CEL) is evaluated, with the caller's evaluator, after the filter matches and before
+ *   admission. It sees `pr`: `draft`, `baseRef`, `headRef`, `labels`, `author` (the login) and,
+ *   when the caller knows the head repository, `isFork`; and `event`: `type` and `source` (the
+ *   source's id, or `#<n>`). `pr.draft` is always false in practice: the pipeline skips drafts
+ *   before intake. A source matches only when `when` is exactly `true`. `factory validate`
+ *   declares the same names (`checks/cel-scope.ts`).
+ * - Fail closed rather than match on a rule this version can't read: a source with an unknown
+ *   filter field, with `when` but no evaluator, or whose `when` fails to compile or evaluate (an
+ *   unbound `pr.isFork` included) is skipped, and the reason is given.
  *
  * The first source that matches and admits the PR wins.
  */
@@ -23,6 +30,19 @@ import type { Admission, FactoryIntakeSource, FactorySpec } from "@agentrail/con
 import type { Change } from "@agentrail/gates";
 
 export const PULL_REQUEST_SOURCE = "github.pull_request";
+
+/** Evaluates a `when` expression over its bindings (the CLI passes `intakeCel`). */
+export type CelEvaluator = (
+  expression: string,
+  bindings: Record<string, unknown>,
+) => { ok: true; value: unknown } | { ok: false; error: string };
+
+export type MatchOptions = {
+  /** Without it, a source with `when` is skipped. */
+  cel?: CelEvaluator;
+  /** "owner/name" of the PR's head repository; without it, `pr.isFork` is unbound. */
+  headSlug?: string;
+};
 
 export type IntakeMatch =
   | {
@@ -57,9 +77,9 @@ type Filter =
   | { ok: true; labels: string[]; authors: string[]; repos: string[] }
   | { ok: false; why: string };
 
-function readFilter(source: FactoryIntakeSource): Filter {
-  if (source.when !== undefined)
-    return { ok: false, why: "it has a `when` expression, which verify intake doesn't evaluate" };
+function readFilter(source: FactoryIntakeSource, cel: CelEvaluator | undefined): Filter {
+  if (source.when !== undefined && cel === undefined)
+    return { ok: false, why: "it has a `when` expression and no CEL evaluator was given" };
   const filter = (source.filter ?? {}) as Record<string, unknown>;
   const unknown = Object.keys(filter).filter((k) => !FILTER_KEYS.has(k));
   if (unknown.length > 0)
@@ -101,20 +121,56 @@ function admit(defaults: Admission | undefined, own: Admission | undefined, chan
 const name = (source: FactoryIntakeSource, index: number) =>
   source.id ? `source ${source.id}` : `source #${index + 1}`;
 
-export function matchPullRequest(factory: FactorySpec, change: Change): IntakeMatch {
+function bindings(change: Change, headSlug: string | undefined, source: string) {
+  return {
+    pr: {
+      draft: change.pullRequest?.draft ?? false,
+      baseRef: change.base.ref,
+      headRef: change.head.ref,
+      ...(headSlug === undefined
+        ? {}
+        : { isFork: headSlug.toLowerCase() !== change.repo.slug.toLowerCase() }),
+      labels: change.labels,
+      author: change.author.login,
+    },
+    event: { type: PULL_REQUEST_SOURCE, source },
+  };
+}
+
+export function matchPullRequest(
+  factory: FactorySpec,
+  change: Change,
+  options: MatchOptions = {},
+): IntakeMatch {
+  const { cel, headSlug } = options;
   const sources = factory.intake?.sources ?? [];
   const notes: string[] = [];
   let rejected: string | undefined;
   const candidates = sources.filter((s) => s.type === PULL_REQUEST_SOURCE).length;
   for (const [index, source] of sources.entries()) {
     if (source.type !== PULL_REQUEST_SOURCE) continue;
-    const filter = readFilter(source);
+    const filter = readFilter(source, cel);
     if (!filter.ok) {
       notes.push(`${name(source, index)} was skipped: ${filter.why}`);
       continue;
     }
-    const because = matchFilter(filter, change);
+    let because = matchFilter(filter, change);
     if (because === undefined) continue;
+    if (source.when !== undefined && cel) {
+      const id = source.id ?? `#${index + 1}`;
+      const result = cel(source.when, bindings(change, headSlug, id));
+      if (!result.ok) {
+        notes.push(
+          `${name(source, index)} was skipped: its \`when\` expression failed: ${result.error}`,
+        );
+        continue;
+      }
+      if (result.value !== true) {
+        notes.push(`${name(source, index)}'s \`when\` isn't true`);
+        continue;
+      }
+      because += " and `when`";
+    }
     const no = admit(factory.intake?.admission, source.admission, change);
     if (no !== undefined) {
       rejected ??= `${name(source, index)} matched on ${because}, but ${no}`;

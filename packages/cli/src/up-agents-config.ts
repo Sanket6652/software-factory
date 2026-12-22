@@ -1,5 +1,4 @@
 import { join } from "node:path";
-import { compile as compileCel, evaluate as evaluateCel, fromValue } from "@agentrail/cel";
 import type { Admission, Integrations, WorkflowsResponse } from "@agentrail/contracts";
 import { createGitHubClient, type GitHubClient } from "@agentrail/github";
 import { repository, type WorkSourceConfig } from "@agentrail/intake";
@@ -14,6 +13,7 @@ import {
   readFactoryDir,
 } from "@agentrail/workflow";
 import { agentLoader } from "./agent-loader.ts";
+import { intakeCel } from "./intake-cel.ts";
 import { EFFECTOR_SHAPES } from "./up-agents-effectors.ts";
 import type { AgentsInput, AgentsRuntime } from "./up-agents-types.ts";
 import type { UpArgs } from "./up-args.ts";
@@ -76,17 +76,6 @@ export function agentPools(
     if (agentStagesOf(w).length > 0)
       for (const [name, spec] of Object.entries(w.pools)) pools.set(name, spec);
   return pools;
-}
-
-/** CEL for intake `when` and dedupe-key templates, declaring each binding by its value. */
-export function intakeCel(expression: string, bindings: Record<string, unknown>) {
-  const variables = Object.fromEntries(Object.entries(bindings).map(([k, v]) => [k, fromValue(v)]));
-  const compiled = compileCel(expression, { variables } as never);
-  if (!compiled.ok) return { ok: false as const, error: compiled.errors[0]?.message ?? "invalid" };
-  const result = evaluateCel(compiled.program, bindings);
-  return result.ok
-    ? { ok: true as const, value: result.value }
-    : { ok: false as const, error: result.error.message };
 }
 
 /** The bot: the App's `<slug>[bot]`, or, for a token, its user. */

@@ -10,7 +10,8 @@ import {
   type WorkflowCoordinator,
   type workflowEngine,
 } from "@agentrail/workflow";
-import { intakeCel, type loadAgentsConfig, workflowsResponse } from "./up-agents-config.ts";
+import { intakeCel } from "./intake-cel.ts";
+import { type loadAgentsConfig, workflowsResponse } from "./up-agents-config.ts";
 import { runEvents, type wireAgentEffectors } from "./up-agents-effectors.ts";
 import {
   DRAIN_MS,

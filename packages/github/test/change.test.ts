@@ -68,3 +68,8 @@ it("rejects a head change during pagination", async () => {
     error: { message: "Pull request changed while listing files" },
   });
 });
+it("returns the head repository, which is the base repository unless the PR is from a fork", async () => {
+  expect(unwrap(await readPullRequest(client, slug, 7)).headSlug).toBe(slug);
+  seed.pr.head.repo = "someone/demo";
+  expect(unwrap(await readPullRequest(client, slug, 7)).headSlug).toBe("someone/demo");
+});
