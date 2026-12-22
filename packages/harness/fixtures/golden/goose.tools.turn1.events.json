@@ -1,0 +1,273 @@
+[
+  {
+    "type": "turn.started",
+    "seq": 1,
+    "turn": 1
+  },
+  {
+    "type": "session.started",
+    "sessionId": "factory-r_conformance-implement",
+    "seq": 2,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "reasoning",
+    "messageId": "msg_1",
+    "text": "Plan the change.",
+    "seq": 3,
+    "turn": 1
+  },
+  {
+    "type": "message.completed",
+    "channel": "reasoning",
+    "text": "Plan the change.",
+    "messageId": "msg_1",
+    "seq": 4,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_2",
+    "text": "Looking at t",
+    "seq": 5,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_2",
+    "text": "he repo.",
+    "seq": 6,
+    "turn": 1
+  },
+  {
+    "type": "message.completed",
+    "channel": "text",
+    "text": "Looking at the repo.",
+    "messageId": "msg_2",
+    "seq": 7,
+    "turn": 1
+  },
+  {
+    "type": "tool.started",
+    "callId": "toolu_1",
+    "name": "tree",
+    "kind": "search",
+    "input": {
+      "path": "."
+    },
+    "seq": 8,
+    "turn": 1
+  },
+  {
+    "type": "tool.started",
+    "callId": "toolu_2",
+    "name": "write",
+    "kind": "file_change",
+    "input": {
+      "path": "src/slug.ts",
+      "content": "export const slugify = (s: string) => s.toLowerCase().replace(/\\W+/g, \"-\");\n"
+    },
+    "seq": 9,
+    "turn": 1
+  },
+  {
+    "type": "tool.started",
+    "callId": "toolu_3",
+    "name": "edit",
+    "kind": "file_change",
+    "input": {
+      "path": "src/index.ts",
+      "before": "export {};\n",
+      "after": "export * from \"./slug.ts\";\n"
+    },
+    "seq": 10,
+    "turn": 1
+  },
+  {
+    "type": "tool.completed",
+    "callId": "toolu_1",
+    "name": "tree",
+    "status": "ok",
+    "output": "src/  [1]\n  index.ts  [1]\n",
+    "seq": 11,
+    "turn": 1
+  },
+  {
+    "type": "tool.completed",
+    "callId": "toolu_2",
+    "name": "write",
+    "status": "ok",
+    "output": "Created src/slug.ts (1 lines)",
+    "seq": 12,
+    "turn": 1
+  },
+  {
+    "type": "file.changed",
+    "callId": "toolu_2",
+    "path": "src/slug.ts",
+    "kind": "update",
+    "seq": 13,
+    "turn": 1
+  },
+  {
+    "type": "tool.completed",
+    "callId": "toolu_3",
+    "name": "edit",
+    "status": "ok",
+    "output": "Edited src/index.ts (1 lines -> 1 lines)",
+    "seq": 14,
+    "turn": 1
+  },
+  {
+    "type": "file.changed",
+    "callId": "toolu_3",
+    "path": "src/index.ts",
+    "kind": "update",
+    "seq": 15,
+    "turn": 1
+  },
+  {
+    "type": "tool.started",
+    "callId": "toolu_4",
+    "name": "shell",
+    "kind": "command",
+    "input": {
+      "command": "cat src/index.ts"
+    },
+    "seq": 16,
+    "turn": 1
+  },
+  {
+    "type": "tool.started",
+    "callId": "toolu_5",
+    "name": "shell",
+    "kind": "command",
+    "input": {
+      "command": "echo '1 fail'; exit 1"
+    },
+    "seq": 17,
+    "turn": 1
+  },
+  {
+    "type": "tool.completed",
+    "callId": "toolu_5",
+    "name": "shell",
+    "status": "error",
+    "output": "1 fail\n\nCommand exited with code 1",
+    "seq": 18,
+    "turn": 1
+  },
+  {
+    "type": "command.executed",
+    "callId": "toolu_5",
+    "command": "echo '1 fail'; exit 1",
+    "exitCode": 1,
+    "status": "failed",
+    "seq": 19,
+    "turn": 1
+  },
+  {
+    "type": "tool.completed",
+    "callId": "toolu_4",
+    "name": "shell",
+    "status": "ok",
+    "output": "export * from \"./slug.ts\";",
+    "seq": 20,
+    "turn": 1
+  },
+  {
+    "type": "command.executed",
+    "callId": "toolu_4",
+    "command": "cat src/index.ts",
+    "exitCode": 0,
+    "status": "completed",
+    "seq": 21,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_3",
+    "text": "Added slugif",
+    "seq": 22,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_3",
+    "text": "y and export",
+    "seq": 23,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_3",
+    "text": "ed it; one t",
+    "seq": 24,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_3",
+    "text": "est still fa",
+    "seq": 25,
+    "turn": 1
+  },
+  {
+    "type": "message.delta",
+    "channel": "text",
+    "messageId": "msg_3",
+    "text": "ils.",
+    "seq": 26,
+    "turn": 1
+  },
+  {
+    "type": "message.completed",
+    "channel": "text",
+    "text": "Added slugify and exported it; one test still fails.",
+    "messageId": "msg_3",
+    "seq": 27,
+    "turn": 1
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "inputTokens": 3600,
+      "outputTokens": 90,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0
+    },
+    "cost": {
+      "usd": 0.01215,
+      "source": "reported"
+    },
+    "seq": 28,
+    "turn": 1
+  },
+  {
+    "type": "turn.completed",
+    "status": "completed",
+    "usage": {
+      "inputTokens": 3600,
+      "outputTokens": 90,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0
+    },
+    "cost": {
+      "usd": 0.01215,
+      "source": "reported"
+    },
+    "result": "Added slugify and exported it; one test still fails.",
+    "sessionId": "factory-r_conformance-implement",
+    "seq": 29,
+    "turn": 1
+  }
+]

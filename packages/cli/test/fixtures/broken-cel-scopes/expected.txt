@@ -1,6 +1,10 @@
 .factory/approvals/release.yaml:9:28  error  CEL expression "'release' in approver.teams && review.approved": undeclared reference to 'review' (at character 31). Note: artifact "review" isn't one this approval policy `binds_to`  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/scopes.yaml:14:39  error  CEL expression "review.approved": undeclared reference to 'review' (at character 0). Note: artifact "review" isn't written by a stage that runs before this expression  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/scopes.yaml:30:36  error  template expression "runner.verify_commands.build": undefined field 'build' (at character 22). Note: runner.verify_commands.build isn't defined by every runner this runs on (default, gpu)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/scopes.yaml:34:18  error  CEL expression "ci95.lower >= params.retries + 0.05": found no matching overload for '_+_' applied to '(int, double)' (at character 29)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 
 factory validate: failed. 4 errors, 0 warnings in 6 files.

@@ -1,12 +1,22 @@
 .factory/factory.yaml:10:48  error  unknown pool "gpu": not in factory.yaml's `pools` or in .factory/pools/  [unknown-pool]
+  Use one of the pools that exist: "laptop"; or define "gpu".
 .factory/runners/default.yaml:6:9  error  unknown pool "gpu": not in factory.yaml's `pools` or in .factory/pools/  [unknown-pool]
+  Use one of the pools that exist: "laptop"; or define "gpu".
 .factory/workflows/dev.issue-to-pr.yaml:5:23  error  unknown runner "nonexistent-runner": no file in .factory/runners/ has that metadata.name  [unknown-runner]
+  Use one of the runners that exist: "default"; or define "nonexistent-runner".
 .factory/workflows/dev.issue-to-pr.yaml:9:43  error  unknown task profile "no-such-profile": no file in .factory/profiles/ has that metadata.name  [unknown-profile]
+  Use one of the task profiles that exist: "bugfix-small", "triage"; or define "no-such-profile".
 .factory/workflows/dev.issue-to-pr.yaml:13:21  error  unknown gate "no_such_gate": not defined in this workflow's `gates` or in .factory/gates/  [unknown-gate]
+  Use one of the gates that exist: "ai_review", "lint", "protected_paths"; or define "no_such_gate".
 .factory/workflows/dev.issue-to-pr.yaml:14:36  error  unknown stage "implementt": no stage in this workflow has that id  [unknown-stage]
+  Change it to "implement", the closest name that exists.
 .factory/workflows/dev.issue-to-pr.yaml:15:13  error  stage id "implement" is used more than once (first at spec.stages[1])  [duplicate-stage-id]
+  Give this stage an id no other stage in the workflow uses.
 .factory/workflows/dev.issue-to-pr.yaml:16:45  error  unknown approval policy "three": not defined in this workflow's `approvals` or in .factory/approvals/  [unknown-approval]
+  Use one of the approval policies that exist: "one"; or define "three".
 .factory/workflows/dev.issue-to-pr.yaml:18:43  error  rubric file rubrics/missing.md not found under .factory/  [missing-rubric]
+  Create the rubric file, or correct the path (it is relative to .factory/, such as rubrics/code.md).
 .factory/workflows/dev.issue-to-pr.yaml:20:69  warning  "patch" isn't declared under `spec.artifacts`  [unknown-artifact]
+  Use one of the artifacts that exist: "change"; or define "patch".
 
 factory validate: failed. 9 errors, 1 warning in 7 files.

@@ -9,7 +9,7 @@
 
 import type { HarnessCapabilities } from "./capabilities.ts";
 import { MODEL_PROXY_PLACEHOLDER_KEY, type SessionSpec } from "./driver.ts";
-import type { HarnessKind } from "./events.ts";
+import type { Cost, HarnessKind, Usage } from "./events.ts";
 import { createClaudeStreamJsonMapper } from "./mappers/claude.ts";
 import { createCodexExecJsonMapper } from "./mappers/codex.ts";
 import { createOpenCodeJsonMapper } from "./mappers/opencode.ts";
@@ -44,7 +44,13 @@ export interface ExecProtocol {
   readonly capabilities: HarnessCapabilities;
   spawn?(runner: ProcessRunner, spawn: SpawnSpec, input: InvocationInput): Promise<SpawnResult>;
   invocation(input: InvocationInput): Invocation;
-  createMapper(spec: SessionSpec): ProtocolMapper;
+  /** `prior`: the session so far, for harnesses that report running totals or no session id. */
+  createMapper(
+    spec: SessionSpec,
+    prior?: { usage: Usage; cost: Cost; sessionId?: string | undefined },
+  ): ProtocolMapper;
+  /** Settings the native session keeps on resume. A bundle resumes only under the same value. */
+  resumeKey?(spec: SessionSpec): string;
   /** Files holding the native session, relative to the config dir. */
   stateFiles(sessionId: string, spec: SessionSpec): readonly string[];
 }
@@ -453,7 +459,7 @@ function isLocalOpenAiProxy(spec: SessionSpec): boolean {
   );
 }
 
-function isOpenAiProxy(spec: SessionSpec): boolean {
+export function isOpenAiProxy(spec: SessionSpec): boolean {
   if (
     spec.modelProxy &&
     /\/(?:openai|ollama|openai-compatible)(?:\/v1)?\/?$/i.test(spec.modelProxy.baseUrl)

@@ -12,6 +12,15 @@ The event catalog adds iteration selection, durable waits, calendar evidence, au
 
 Intake accepts Azure DevOps and Forgejo sources with origin-scoped identities. SCIM synchronization, tombstone and revocation facts are tenant- and connection-scoped. Deactivation and the revocation generation advance must commit atomically. The legacy directory reader refuses these facts until SCIM replay is available.
 
+## Unreleased (community issue intake)
+
+Additive, so every document that validated before still does. `common.schema.json`'s
+`Admission.requester_roles` accepts `none`, which admits anyone on GitHub. Only the admission of a
+`github.issue_opened` source may list it: the new `RoleAdmission` (`Admission` without `none`) covers
+every other source type, and the defaults in `factory.schema.json`'s `intake.admission` and
+`workflow-template.schema.json`'s `WorkflowIntake.admission`. New invalid fixtures:
+`factory-intake-none-on-labeled`, `factory-intake-none-by-default`.
+
 ## Unreleased (namespaced upstream model ids)
 
 Additive, so every selector that validated before still does. `common.schema.json`'s `ModelSelector`

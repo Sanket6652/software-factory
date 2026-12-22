@@ -112,12 +112,20 @@ export type IdentifierMetadata = {
 
 /** Who may start a run. This is separate from who may approve its result. */
 export type Admission = {
-  /** Repository roles the requester must hold. Any one is enough. */
-  requester_roles?: Array<"read" | "triage" | "write" | "maintain" | "admin">;
+  /**
+   * Repository roles the requester must hold. Any one is enough. 'none' admits anyone on GitHub,
+   * and only a github.issue_opened source's own admission may list it.
+   */
+  requester_roles?: Array<"none" | "read" | "triage" | "write" | "maintain" | "admin">;
   ignore_bots?: boolean;
   dedupe_key?: Template;
   /** What happens to an inbound event that is not admitted. It is recorded either way. */
   on_rejected?: "notify_requester" | "record_only";
+};
+
+/** Admission that needs a repository role: 'none' is not allowed. */
+export type RoleAdmission = Admission & {
+  requester_roles?: Array<"read" | "triage" | "write" | "maintain" | "admin">;
 };
 
 export type IntakeSourceFields = {

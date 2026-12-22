@@ -1,0 +1,13 @@
+# INVALID: The role none as the default for every source.
+apiVersion: factory/v1beta1
+kind: Factory
+metadata: { name: acme-web }
+spec:
+  intake:
+    admission: { requester_roles: [none] }
+    sources:
+      - { type: github.issue_opened, workflow: dev.issue-to-pr }
+  pools:
+    laptop: { providers: [{ type: docker, isolation: container }] }
+  routing:
+    - { default: laptop }

@@ -15,7 +15,15 @@
  */
 
 /** Which agent CLI or server runs inside the sandbox. */
-export type HarnessKind = "claude-code" | "codex" | "opencode" | "pi" | "gemini" | "acp" | "fake";
+export type HarnessKind =
+  | "claude-code"
+  | "codex"
+  | "opencode"
+  | "pi"
+  | "gemini"
+  | "goose"
+  | "acp"
+  | "fake";
 
 export type MessageChannel = "text" | "reasoning";
 

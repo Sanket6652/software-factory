@@ -1,4 +1,6 @@
 .factory/gates/lint-check.yaml:3:19  warning  metadata.name "lint" doesn't match the file name "lint-check"  [name-filename-mismatch]
+  Rename the file to `<metadata.name>.yaml`, or change metadata.name.
 .factory/workflows/from-pack.yaml:5:10  warning  base template some.pack.template@4 isn't in .factory/workflows. Pack templates aren't available offline yet, so references that could come from it aren't checked  [extends-unresolved]
+  Add the base template to .factory/workflows/, or correct its name and version. Until it resolves, the gates, stages and approvals it would provide aren't checked.
 
 factory validate: ok. 0 errors, 2 warnings in 8 files.

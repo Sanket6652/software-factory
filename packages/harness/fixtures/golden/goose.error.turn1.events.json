@@ -1,0 +1,48 @@
+[
+  {
+    "type": "turn.started",
+    "seq": 1,
+    "turn": 1
+  },
+  {
+    "type": "session.started",
+    "sessionId": "factory-r_conformance-implement",
+    "seq": 2,
+    "turn": 1
+  },
+  {
+    "type": "error",
+    "error": {
+      "code": "auth_failed",
+      "message": "Ran into this error: Authentication error: Authentication failed for http://127.0.0.1:43455/anthropic/v1/messages. Status: 401 Unauthorized. Response: invalid x-api-key.\n\nPlease retry if you think this is a transient or recoverable error.",
+      "fatal": true,
+      "retryable": false
+    },
+    "seq": 3,
+    "turn": 1
+  },
+  {
+    "type": "turn.completed",
+    "status": "failed",
+    "usage": {
+      "inputTokens": 0,
+      "outputTokens": 0,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0
+    },
+    "cost": {
+      "usd": null,
+      "source": "unknown"
+    },
+    "sessionId": "factory-r_conformance-implement",
+    "error": {
+      "code": "auth_failed",
+      "message": "Ran into this error: Authentication error: Authentication failed for http://127.0.0.1:43455/anthropic/v1/messages. Status: 401 Unauthorized. Response: invalid x-api-key.\n\nPlease retry if you think this is a transient or recoverable error.",
+      "fatal": true,
+      "retryable": false
+    },
+    "seq": 4,
+    "turn": 1
+  }
+]

@@ -1,0 +1,4 @@
+{"type":"message","message":{"id":"msg_2","role":"assistant","created":1797406729,"content":[{"type":"text","text":"second fixtu"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"anthropic","requestedModel":"claude-sonnet-4-6"}}}}
+{"type":"message","message":{"id":"msg_2","role":"assistant","created":1797406729,"content":[{"type":"text","text":"re turn comp"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"anthropic","requestedModel":"claude-sonnet-4-6"}}}}
+{"type":"message","message":{"id":"msg_2","role":"assistant","created":1797406729,"content":[{"type":"text","text":"lete"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"anthropic","requestedModel":"claude-sonnet-4-6"}}}}
+{"type":"complete","total_tokens":2460,"input_tokens":2400,"output_tokens":60,"cache_read_input_tokens":0,"cache_write_input_tokens":0,"cost_usd":0.0081}

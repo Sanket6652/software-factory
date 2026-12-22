@@ -1,0 +1,15 @@
+# INVALID: The role none on a source that isn't github.issue_opened.
+apiVersion: factory/v1beta1
+kind: Factory
+metadata: { name: acme-web }
+spec:
+  intake:
+    sources:
+      - type: github.issue_labeled
+        filter: { label: factory }
+        admission: { requester_roles: [none] }
+        workflow: dev.issue-to-pr
+  pools:
+    laptop: { providers: [{ type: docker, isolation: container }] }
+  routing:
+    - { default: laptop }

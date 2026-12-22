@@ -236,6 +236,30 @@ describe("isolatedLayout", () => {
     });
   });
 
+  it("Goose: GOOSE_PATH_ROOT under the run dir, MCP servers as EXTENSIONS, skills under HOME", () => {
+    const layout = isolatedLayout("goose", {
+      runDir: "/w/run",
+      cwd: "/w/repo",
+      mcpServers: { factory: "http://127.0.0.1:9/mcp" },
+    });
+    expect(layout).toMatchObject({
+      home: "/w/run/home",
+      configDir: "/w/run/goose",
+      skillsDir: "/w/run/home/.agents/skills",
+      files: [],
+      env: { HOME: "/w/run/home", GOOSE_PATH_ROOT: "/w/run/goose" },
+      isolation: { configDir: "/w/run/goose" },
+    });
+    expect(JSON.parse(layout.env.EXTENSIONS ?? "")).toEqual({
+      factory: {
+        enabled: true,
+        type: "streamable_http",
+        name: "factory",
+        uri: "http://127.0.0.1:9/mcp",
+      },
+    });
+  });
+
   it("Pi: throwaway HOME, PI_CODING_AGENT_DIR, offline/no-update env, settings and skills dir", () => {
     const layout = isolatedLayout("pi", {
       runDir: "/w/run",

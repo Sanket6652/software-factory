@@ -1,3 +1,5 @@
+import { cpSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { run } from "../src/main.ts";
@@ -34,5 +36,38 @@ describe("factory validate examples", () => {
         "examples/read-models/inbox-items.yaml",
       ]),
     );
+  });
+
+  it("ignores community recipes: examples/community/<recipe>/.factory is not merged in", () => {
+    // A community recipe is a standalone workspace (validated on its own with
+    // `factory validate examples/community/<recipe>`). If the parent workspace
+    // loaded it, this gate — same metadata.name as examples/gates/secret_scan.yaml,
+    // with an invalid spec — would collide and break the parent's validation and
+    // its 39-file inventory.
+    const copy = mkdtempSync(join(tmpdir(), "sf-examples-community-"));
+    try {
+      const root = join(copy, "examples");
+      cpSync(examples, root, { recursive: true });
+      const recipeGates = join(root, "community", "sample-recipe", ".factory", "gates");
+      mkdirSync(recipeGates, { recursive: true });
+      writeFileSync(
+        join(recipeGates, "secret_scan.yaml"),
+        [
+          "apiVersion: factory/v1beta1",
+          "kind: Gate",
+          "metadata: { name: secret_scan }",
+          "spec: { kind: not-a-real-gate-kind }",
+          "",
+        ].join("\n"),
+      );
+      const out = run(["validate", root, "--json"], { cwd: root });
+      const report = JSON.parse(out.stdout) as ValidationReport;
+      expect(report.problems).toEqual([]);
+      expect(out.code).toBe(0);
+      expect(report.files).toHaveLength(39);
+      expect(report.files.some((f) => f.includes("community"))).toBe(false);
+    } finally {
+      rmSync(copy, { recursive: true, force: true });
+    }
   });
 });

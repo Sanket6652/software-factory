@@ -20,7 +20,8 @@ const pageSize = 30;
 
 /** Use the existing GitHub role lookup and verify the numeric subject on the response. */
 export function githubCommentPermission(get: Get): GitHubCommentPermission {
-  return (repo, identity) => permissionRank(get, repo, identity.login, identity.id);
+  return async (repo, identity) =>
+    (await permissionRank(get, repo, identity.login, identity.id)) ?? 0;
 }
 
 export type GitHubCommentPollOptions = Connection &

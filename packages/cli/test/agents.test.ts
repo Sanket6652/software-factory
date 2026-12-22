@@ -97,7 +97,7 @@ describe("factory validate: agents", () => {
     expect(sim.code).toBe(1);
     expect(sim.stderr).toContain('agent stage "notes" needs the agent "coder"');
     expect(sim.stderr).toContain("[unknown-agent]");
-    expect(sim.stderr).not.toContain('"plan"');
+    expect(sim.stderr).not.toContain('agent stage "plan"');
 
     const up = await upCompile(repo);
     expect(up.ok).toBe(false);

@@ -9,6 +9,7 @@ import {
   GRADLE_REPO,
   MAVEN_REPO,
   NPM_REPO,
+  PIP_PYPROJECT_REPO,
   PIP_REPO,
   PYTHON_REPO,
   RUBY_REPO,
@@ -112,6 +113,13 @@ describe("detectStack", () => {
       install: "pip install -r requirements.txt",
     });
     expect(stack.failToPass).toBe(false);
+  });
+
+  it("never suggests installing the project itself for plain pip with only pyproject.toml", () => {
+    const stack = detect(PIP_PYPROJECT_REPO);
+    expect(stack.packageManager).toBe("pip");
+    expect(stack.commands).toEqual({ test: "python -m pytest" });
+    expect(stack.commands.install).toBeUndefined();
   });
 
   it("reads poetry, flake8 and pyright", () => {

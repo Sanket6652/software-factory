@@ -11,12 +11,13 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
+import cliPackage from "../package.json" with { type: "json" };
 import { defaultSeams } from "./defaults.ts";
-import { detectStack, type Stack } from "./detect.ts";
+import { detectStack, type Stack, type StackKind } from "./detect.ts";
 import { vscodeSettings, withModeline } from "./editor.ts";
 import { formatHuman, problemJson } from "./format.ts";
 import type { InitArgs } from "./init-args.ts";
-import { initFiles, runnerImage } from "./init-templates.ts";
+import { initFiles, missingInstallNote, runnerImage, runnerStarter } from "./init-templates.ts";
 import {
   type CommandRuntime,
   editorOutcome,
@@ -77,47 +78,159 @@ export interface InitResult {
   next: string[];
 }
 
+/** A file in the software-factory repository at the release this CLI was built from. */
+export function starterUrl(file: string, version: string = cliPackage.version): string {
+  return `https://raw.githubusercontent.com/agentrail-co/software-factory/v${version}/${file}`;
+}
+
+// Continuation lines of a step: prose under the step's text, commands indented past it.
+const TEXT = "\n     ";
+const CMD = "\n       ";
+
 /**
- * What the runner image must hold, and the worked example to start from. With agents, the one
- * runner `init` writes is also where the agents run, so it needs git and the `claude` CLI too.
+ * How to get Yarn into the npm-only starter. `npm install -g yarn` is Yarn 1, which refuses a
+ * repository that declares Yarn 2 or later; and Yarn 2+ makes no node_modules by default.
  */
-function runnerNeeds(verifyOnly: boolean): { contents: string; example: string } {
-  return verifyOnly
-    ? {
-        contents: "the toolchain, the installed dependencies and Python 3.12+",
-        example: "action/runner/Dockerfile in the software-factory repository is a worked example",
-      }
-    : {
-        contents:
-          "the toolchain, the installed dependencies, Python 3.12+, git and the `claude` CLI, since the agents run in it too",
-        example:
-          "action/runner/Dockerfile.agent in the software-factory repository is a worked example for agents, action/runner/Dockerfile for the gates alone",
-      };
+function yarnTool(stack: Stack): string {
+  const declared = stack.evidence
+    .map((line) => /packageManager:\s*yarn@(\d+)((?:\.\d+)*(?:-[\w.]+)?)/.exec(line))
+    .find((m) => m !== null);
+  const berry = declared
+    ? Number(declared[1]) >= 2
+    : stack.commands.install === "yarn install --immutable";
+  if (!berry) return " (the starter has npm only: add `RUN npm install -g yarn` first)";
+  const version = declared ? `@${declared[1]}${declared[2]}` : "";
+  return ` (the starter has npm only: add \`RUN npm install -g @yarnpkg/cli-dist${version}\` first; copy .yarnrc.yml too, and set \`nodeLinker: node-modules\` in it, since Yarn's default creates no node_modules; if it sets \`yarnPath\`, also copy that file, usually under .yarn/releases/, or \`yarn install\` fails)`;
+}
+
+/** What to change in the starter Dockerfile so it installs this repository's dependencies. */
+function starterEdit(stack: Stack): string {
+  const note = missingInstallNote(stack);
+  const install = stack.commands.install;
+  if (stack.kind === "rust")
+    return note
+      ? `Uncomment its \`cargo fetch --locked\` lines, which need a committed Cargo.lock: ${note}`
+      : "Uncomment its `cargo fetch --locked` lines (they bind-mount the repository, so cargo sees every workspace manifest)";
+  if (stack.kind === "go")
+    return stack.lockfile === "go.sum"
+      ? "Uncomment its two lines that copy go.mod and go.sum and run `go mod download`"
+      : "Uncomment its two lines, copying only go.mod (`COPY go.mod ./`: there is no go.sum), and run `go mod download`";
+  if (stack.kind === "python") {
+    const tool =
+      stack.packageManager && stack.packageManager !== "pip"
+        ? ` (the starter has pip only: install ${stack.packageManager} in it first)`
+        : "";
+    return `Edit its install lines to install your third-party dependencies${install ? ` with \`${install}\`` : ""}${tool}${note ? `: ${note}` : ""}`;
+  }
+  if (stack.packageManager === "bun")
+    return note
+      ? `It installs every package.json and bun.lock with \`bun install --frozen-lockfile\`, so it needs the lockfile: ${note}`
+      : stack.lockfile === "bun.lockb"
+        ? "It installs every package.json and bun.lock with `bun install --frozen-lockfile`, and copies only bun.lock, which this repository doesn't have: first run `bun install --save-text-lockfile --frozen-lockfile --lockfile-only` and commit bun.lock"
+        : "It installs every package.json and bun.lock with `bun install --frozen-lockfile`; nothing to edit";
+  const tool =
+    stack.packageManager === "pnpm"
+      ? " (the starter has npm only: add `RUN npm install -g pnpm` first)"
+      : stack.packageManager === "yarn"
+        ? yarnTool(stack)
+        : "";
+  const workspaces = `; in a workspace repository, also copy each workspace's package.json${stack.packageManager === "pnpm" ? " and pnpm-workspace.yaml" : ""}, at the same paths`;
+  return note
+    ? `Uncomment its install lines${tool}: ${note}${workspaces}`
+    : `Uncomment its install lines so they copy package.json and your lockfile and run \`${install}\`${tool}${workspaces}`;
+}
+
+/** For a stack with no starter Dockerfile: what to put in one. */
+function writtenDockerfile(stack: Stack): string {
+  const tool = (stack.commands.test ?? "").split(" ")[0] ?? "";
+  const [toolchain, prefetch] =
+    stack.packageManager === "maven"
+      ? ["a JDK and Maven", `\`${tool} dependency:go-offline\``]
+      : stack.packageManager === "gradle"
+        ? ["a JDK and Gradle", `one \`${stack.commands.build ?? `${tool} build`}\``]
+        : stack.kind === "ruby"
+          ? ["Ruby and Bundler", `\`${stack.commands.install ?? "bundle install"}\``]
+          : ["your toolchain", "your install command"];
+  return `There's no starter Dockerfile for this stack, so write .factory/runner.Dockerfile: start from an image with Python 3.12+ (the sandbox's process wrapper needs it), such as python:3.13-slim; install git and ${toolchain}; and fetch the dependencies at build time with ${prefetch}, since the sandbox has no network.`;
+}
+
+/** The first step: how to get the runner image the gates need. */
+function imageStep(
+  stack: Stack,
+  image: { image: string; placeholder: boolean; tag: string },
+  verifyOnly: boolean,
+): string {
+  const starter = runnerStarter(stack);
+  if (stack.devcontainer) {
+    const deps = starter.deps
+      ? `, into ${starter.deps} (the runner's setup step copies the node_modules there into each checkout, with bash and GNU tar, which the image also needs)`
+      : "";
+    return `Warning: the verifier can't build a devcontainer. Until \`environment.image\` in .factory/runners/default.yaml names a prebuilt image, the gates that need the sandbox (tests, lint, typecheck, secret_scan) can't run, in \`factory baseline\` and pull request verification, with --isolation docker and --isolation local alike. Build one with the Dev Container CLI (npm install -g @devcontainers/cli):${CMD}devcontainer build --workspace-folder . --image-name ${image.tag}${TEXT}then replace the environment line with \`environment: { image: "${image.tag}" }\`. A devcontainer build doesn't run postCreateCommand (or the other lifecycle commands), so install the dependencies in the devcontainer's Dockerfile${deps}; the image also needs git and Python 3.12+${verifyOnly ? "" : ", and, since the agents run in it too, the `claude` CLI (action/runner/Dockerfile.agent in the software-factory repository is a worked example)"}.`;
+  }
+  const build = `docker build -f .factory/runner.Dockerfile -t ${image.tag} .`;
+  let step: string;
+  if (starter.file) {
+    const ignore =
+      stack.kind === "node"
+        ? ".git and node_modules"
+        : stack.kind === "python"
+          ? ".git and .venv"
+          : stack.kind === "rust"
+            ? ".git and target"
+            : ".git";
+    step = `Build the runner image ${image.tag} from the ${starter.label} starter, ${starter.file} in the software-factory repository (it isn't in yours):${CMD}curl -fsSL -o .factory/runner.Dockerfile ${starterUrl(starter.file)}${TEXT}${starterEdit(stack)}. Add a .dockerignore with ${ignore}, then from the repository root:${CMD}${build}`;
+    if (starter.setup)
+      step += `${TEXT}The runner's setup step copies the image's node_modules trees (the root's and each workspace's) into each checkout when the image has them, without overwriting committed files.`;
+  } else
+    step = `Build the runner image ${image.tag}. ${writtenDockerfile(stack)} Then from the repository root:${CMD}${build}`;
+  if (!image.placeholder)
+    step += `${TEXT}Then set \`environment.image\` in .factory/runners/default.yaml to "${image.tag}" (it is ${image.image} now, which has none of your dependencies).`;
+  if (!verifyOnly)
+    step += `${TEXT}The agents run in this image too: add git, the \`claude\` CLI at a pinned version and a non-root user, as action/runner/Dockerfile.agent does (${starterUrl("action/runner/Dockerfile.agent")}).`;
+  return step;
+}
+
+/** An example test command for a stack `factory init` found but did not use. */
+const OTHER_TEST: Record<StackKind, string> = {
+  node: "npm test",
+  python: "python -m pytest",
+  go: "go test ./...",
+  rust: "cargo test",
+  jvm: "mvn test",
+  ruby: "bundle exec rake test",
+  unknown: "make test",
+};
+
+/** For a stack found beside the one used: how to gate it too. */
+function otherStackStep(stack: Stack, kind: StackKind, verifyOnly: boolean): string {
+  const name = `tests_${kind}`;
+  const command = `test_${kind}`;
+  // The runner has a verify_commands map only when init found a command to put in it.
+  const { build, test, lint, typecheck } = stack.commands;
+  const commandLine =
+    build || test || lint || typecheck
+      ? `add \`${command}: "${OTHER_TEST[kind]}"\` (or the command you use) under verify_commands in .factory/runners/default.yaml`
+      : `add \`verify_commands: { ${command}: "${OTHER_TEST[kind]}" }\` (or the command you use) under spec in .factory/runners/default.yaml`;
+  const gate = stack.commands.test
+    ? `copy .factory/gates/tests.yaml to .factory/gates/${name}.yaml, and in the copy set \`metadata: { name: ${name} }\` and \`run: "{{ runner.verify_commands.${command} }}"\` (validate fails if the name stays \`tests\`)`
+    : `create .factory/gates/${name}.yaml: \`apiVersion: factory/v1beta1\`, \`kind: Gate\`, \`metadata: { name: ${name} }\` and \`spec: { kind: command, run: "{{ runner.verify_commands.${command} }}", timeout: 30m, enforcement: hard_mandatory }\``;
+  const workflows = verifyOnly
+    ? ".factory/workflows/verify.pull-request.yaml"
+    : ".factory/workflows/verify.pull-request.yaml and the implement stage in .factory/workflows/dev.issue-to-pr.yaml";
+  return `Also found ${kind}, not used: init wrote gates only for ${stack.kind}. To gate ${kind} too:${CMD}- ${commandLine};${CMD}- ${gate};${CMD}- add ${name} to the gate list in ${workflows};${CMD}- install ${kind}'s toolchain and dependencies in the runner image.`;
 }
 
 function nextSteps(
   stack: Stack,
-  image: { image: string; placeholder: boolean },
+  image: { image: string; placeholder: boolean; tag: string },
   verifyOnly: boolean,
 ) {
-  const steps: string[] = [];
-  const { contents, example } = runnerNeeds(verifyOnly);
-  if (stack.devcontainer)
-    steps.push(
-      `Build an image from ${stack.devcontainer} (${contents}) and set it as \`environment.image\` in .factory/runners/default.yaml: the verifier can't build a devcontainer yet.`,
-    );
-  else if (image.placeholder)
-    steps.push(
-      `Build the runner image ${image.image} (${contents}; ${example}), or set \`environment.image\` in .factory/runners/default.yaml to one you have.`,
-    );
-  else
-    steps.push(
-      `The runner uses ${image.image}, which has no project dependencies${verifyOnly ? "" : ", git or `claude` CLI"}. Build an image with ${contents} (${example}), and set \`environment.image\` in .factory/runners/default.yaml.`,
-    );
+  const steps: string[] = [imageStep(stack, image, verifyOnly)];
   if (!stack.commands.test)
     steps.push(
       "No test command was found. Add `verify_commands.test` to .factory/runners/default.yaml and a `tests` gate in .factory/gates/ (kind: command), then list it in the workflow.",
     );
+  for (const kind of stack.alsoFound) steps.push(otherStackStep(stack, kind, verifyOnly));
   steps.push(
     "Run `factory baseline`: it runs the command gates once on this commit in the verifier's sandbox, so you see whether the runner image can run them and whether they already fail.",
   );

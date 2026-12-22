@@ -1,15 +1,15 @@
 # @agentrail/harness
 
-The harness driver contract (architecture plan §5.4, [ADR-0001](../../docs/decisions/0001-harness-driver.md)). It is how the factory runs Claude Code, Codex, OpenCode, Pi, Gemini CLI and ACP agents inside a sandbox and gets back one normalized event stream.
+The harness driver contract (architecture plan §5.4, [ADR-0001](../../docs/decisions/0001-harness-driver.md)). It is how the factory runs Claude Code, Codex, OpenCode, Pi, Gemini CLI, goose and ACP agents inside a sandbox and gets back one normalized event stream.
 
 - **`src/driver.ts`**: `HarnessDriver` and `HarnessSession` (start, send a turn, interrupt, resume, usage and cost, final result), `SessionSpec`, `ResumeBundle`, and the credential guard.
 - **`src/capabilities.ts`**: the capability matrix, adapted from T3 Code's provider capabilities.
 - **`src/events.ts`**: normalized events and their ordering rules.
 - **`src/permission.ts`**: the never-block permission policy.
 - **`src/process.ts`** defines `ProcessRunner`. Pass `sandboxProcessRunner(sandbox)` as the exec driver's runner to execute in an allocated sandbox. Give the driver a workspace-relative cwd and the complete child environment, or pass `sandboxProcessRunner(sandbox, { root })` with the workspace root's absolute path and give the driver an absolute cwd under it (Claude Code keys its session state by the absolute cwd, so resume in a fresh box needs it). `src/local-runner.ts` provides a direct subprocess runner for tests.
-- **`src/isolation.ts`**: `isolatedLayout(harness, { runDir, cwd, mcpServers })`, the run-owned config layout from [ADR-0002](../../docs/decisions/0002-harness-isolation.md): config dir, throwaway `HOME`, skills dir, Claude Code's settings and strict MCP config, Codex's `config.toml`, OpenCode's `opencode.json` + XDG/env isolation, and Pi's `settings.json`/`mcp.json` + `PI_CODING_AGENT_DIR` isolation. The agent stage writes its files and passes its `isolation` in the `SessionSpec`.
+- **`src/isolation.ts`**: `isolatedLayout(harness, { runDir, cwd, mcpServers })`, the run-owned config layout from [ADR-0002](../../docs/decisions/0002-harness-isolation.md): config dir, throwaway `HOME`, skills dir, Claude Code's settings and strict MCP config, Codex's `config.toml`, OpenCode's `opencode.json` + XDG/env isolation, Pi's `settings.json`/`mcp.json` + `PI_CODING_AGENT_DIR` isolation, and goose's `GOOSE_PATH_ROOT` + `EXTENSIONS`. The agent stage writes its files and passes its `isolation` in the `SessionSpec`.
 - **`src/turn.ts`**: the turn tracker every exec driver shares. It handles terminal, interrupt, crash, stall, malformed output, raw preservation of unknown OpenCode and Pi events, and policy stops.
-- **`src/mappers/`**: Claude Code `stream-json`, Codex `exec --json`, OpenCode `run --format json`, and Pi `--mode json` mappers.
+- **`src/mappers/`**: Claude Code `stream-json`, Codex `exec --json`, OpenCode `run --format json`, Pi `--mode json`, and goose `run --output-format stream-json` mappers.
 - **`src/protocols.ts`**, **`src/exec-driver.ts`**: the thin exec driver, with the argv and env it builds for each harness.
 
 ## Gemini CLI and ACP

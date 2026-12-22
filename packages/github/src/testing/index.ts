@@ -149,6 +149,10 @@ export async function createFakeGitHub(
       const pr = repo.pulls?.find((p) => p.number === Number(param));
       if (!pr) return missing();
       if (sub === "files") return page(pr.files.slice(0, 3000));
+      if (req.headers.accept === "application/vnd.github.diff") {
+        res.end(pr.diff ?? "");
+        return;
+      }
       return json({
         number: pr.number,
         title: pr.title,

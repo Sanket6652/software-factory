@@ -210,7 +210,7 @@ Every transition is recorded in an **append-only event log**, so any run can be 
 | Capability | Software Factory | Warp Factories | OpenAI Symphony | OpenHands | GitHub `gh-aw` |
 | --- | :---: | :---: | :---: | :---: | :---: |
 | **Open-source control plane** | Yes (Apache-2.0) | No: Warp hosts the control plane; [self-hosted workers](https://docs.warp.dev/factories/self-hosting/) run the workloads (Enterprise plan) | Spec + reference implementation ([SPEC](https://github.com/openai/symphony/blob/main/SPEC.md)) | Yes | Yes |
-| **Multi-harness** (Claude Code, Codex, Gemini, OpenCode, Pi) | Yes | Yes | Codex app-server | Own agent, plus Claude Code and Codex via [ACP](https://docs.openhands.dev/) | Yes |
+| **Multi-harness** (Claude Code, Codex, Gemini, Goose, OpenCode, Pi) | Yes | Yes | Codex app-server | Own agent, plus Claude Code and Codex via [ACP](https://docs.openhands.dev/) | Yes |
 | **No upstream model keys, forge write tokens, or SSH keys in the agent sandbox** | Yes (only a scoped per-run `sfrun_` proxy token) | Partial: on self-hosted workers, Claude Code and Codex call their providers from the execution environment | Left to implementations (the spec keeps tracker secrets out of the agent process) | Partial | Yes ([safe-outputs](https://github.github.com/gh-aw/reference/safe-outputs/)) |
 | **Offline (`--network=none`) verifier sandbox** | Yes (fail-closed) | Advisory / CI | Left to implementations | Own sandbox | Actions runner |
 | **Exact-commit-SHA human approval binding** | Yes | No | Left to implementations | No | PR review |
@@ -226,7 +226,7 @@ Coming from Symphony, Attractor, or custom agent loops? Read [Moving from Sympho
 
 ## Supported Ecosystem
 
-- **Agent harnesses:** Claude Code, OpenAI Codex, Gemini CLI, OpenCode, Pi, and ACP-compatible agents.
+- **Agent harnesses:** Claude Code, OpenAI Codex, Gemini CLI, Goose, OpenCode, Pi, and ACP-compatible agents.
 - **Forges:** GitHub in `factory up`. Opt-in adapters for GitLab, Bitbucket, Azure DevOps, and Forgejo exist as libraries (`@agentrail/forges`) and in `apps/hosted` ingress.
 - **Intake & approval channels:** Web UI and GitHub Reviews in solo mode; plus Slack cards/commands, Linear, Sentry, PagerDuty, web push, and signed webhooks in team mode. Jira and Microsoft Teams adapters exist in `apps/hosted`.
 - **Sandboxes & compute:** Docker (local & remote) and SSH in `factory up`.

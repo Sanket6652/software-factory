@@ -22,6 +22,8 @@ export interface Issue {
   assignees: string[];
   author: Login;
   url: string;
+  /** Absent when GitHub's answer has none: the issue then never counts as newly opened. */
+  createdAt?: string;
   updatedAt: string;
   /** Identity of the issue fields visible to source predicates and matching. */
   fingerprint: string;
@@ -74,6 +76,7 @@ export function parseIssue(value: unknown): Issue | undefined {
     assignees,
     author,
     url,
+    ...(typeof issue.created_at === "string" ? { createdAt: issue.created_at } : {}),
     updatedAt: string(issue.updated_at),
     fingerprint: createHash("sha256")
       .update(
@@ -149,14 +152,15 @@ export async function findRequester(
 
 /**
  * The requester's role on the repository, as a rank (`roleRank`). A custom role falls back to
- * its base permission. Not a collaborator (404): none.
+ * its base permission. Not a collaborator (404): none. `undefined` when the login now belongs to
+ * another account than `expectedId`: that is no role at all, not even none.
  */
 export async function permissionRank(
   get: Get,
   repo: string,
   user: string,
   expectedId?: number,
-): Promise<number> {
+): Promise<number | undefined> {
   const response = await get(
     `repos/${repo}/collaborators/${encodeURIComponent(user)}/permission`,
     null,
@@ -164,7 +168,7 @@ export async function permissionRank(
   );
   if (response.status === 404) return 0;
   const body = object(await response.json());
-  if (expectedId !== undefined && object(body.user).id !== expectedId) return 0;
+  if (expectedId !== undefined && object(body.user).id !== expectedId) return undefined;
   const role = roleRank(body.role_name);
   if (role !== undefined) return role;
   const permission = roleRank(body.permission);

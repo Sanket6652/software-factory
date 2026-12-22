@@ -25,4 +25,19 @@ describe("the workspace and the resource catalog", () => {
     expect(files.some((f) => f?.includes("stray/notes.yaml"))).toBe(true);
     expect([...ws.otherFiles].some((f) => f.startsWith("resources/"))).toBe(false);
   });
+
+  it("does not skip a real .factory/community/ directory", () => {
+    // Only examples/community/ (standalone recipes) is excluded; a user's own
+    // .factory/community/ is configuration and must stay visible to plan/validate.
+    const repo = tempRepo({
+      ".factory/community/notes.md": "# notes\n",
+      ".factory/community/stray.yaml": "hello: world\n",
+    });
+    repos.push(repo);
+    const ws = loadWorkspace(join(repo.dir, ".factory"));
+    expect(ws.otherFiles.has("community/notes.md")).toBe(true);
+    expect(ws.problems.map((p) => p.file).some((f) => f?.includes("community/stray.yaml"))).toBe(
+      true,
+    );
+  });
 });

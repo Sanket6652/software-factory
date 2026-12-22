@@ -34,8 +34,11 @@ export type ForgeIssue = {
   number: number;
   title: string;
   body: string;
+  /** `reporter` by default. */
+  author?: string;
   state: "open" | "closed";
   labels: string[];
+  createdAt?: number;
   updatedAt: number;
   events: { event: "labeled"; actor: string; label: string }[];
 };
@@ -160,9 +163,10 @@ export async function agentForge(options: {
       body: issue.body,
       state: issue.state,
       html_url: `${web}/${options.slug}/issues/${issue.number}`,
-      user: { ...user("reporter"), id: 7 },
+      user: { ...user(issue.author ?? "reporter"), id: 7 },
       labels: issue.labels.map((name, i) => ({ id: 200 + i, name })),
       assignees: [],
+      created_at: new Date(issue.createdAt ?? issue.updatedAt).toISOString(),
       updated_at: new Date(issue.updatedAt).toISOString().replace(/\.\d{3}Z$/, "Z"),
     };
   }
@@ -441,17 +445,22 @@ export async function agentForge(options: {
     grant(login: string, role: "read" | "write" | "admin") {
       roles.set(login, role);
     },
-    /** An open issue, labelled by `actor`. */
-    issue(fields: { title: string; body: string; label: string; actor: string }): ForgeIssue {
+    /** An open issue, labelled by `actor` when `label` is given. */
+    issue(
+      fields: Pick<ForgeIssue, "title" | "body" | "author" | "createdAt"> & {
+        label?: string;
+        actor?: string;
+      },
+    ): ForgeIssue {
+      const { label, actor = "maintainer", ...rest } = fields;
       clock += 60_000;
       const issue: ForgeIssue = {
         number: issues.length + pulls.length + 1,
-        title: fields.title,
-        body: fields.body,
+        ...rest,
         state: "open",
-        labels: [fields.label],
+        labels: label ? [label] : [],
         updatedAt: clock,
-        events: [{ event: "labeled", actor: fields.actor, label: fields.label }],
+        events: label ? [{ event: "labeled", actor, label }] : [],
       };
       issues.push(issue);
       return issue;

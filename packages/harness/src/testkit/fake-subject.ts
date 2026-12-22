@@ -9,6 +9,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { PriceTable, SessionSpec } from "../driver.ts";
 import { createExecDriver } from "../exec-driver.ts";
+import { gooseProtocol } from "../goose.ts";
 import { createLocalProcessRunner } from "../local-runner.ts";
 import { DEFAULT_PERMISSION_POLICY } from "../permission.ts";
 import type { ProcessRunner } from "../process.ts";
@@ -132,6 +133,31 @@ const PI_PLANS: Record<ConformanceScenario, ScenarioPlan> = {
   error_result: { fixture: "pi/error" },
 };
 
+const GOOSE_PLANS: Record<ConformanceScenario, ScenarioPlan> = {
+  simple: { fixture: "goose/simple" },
+  tools: { fixture: "goose/tools" },
+  multi_turn: { fixture: "goose/multi_turn" },
+  hang: { fixture: "goose/tools", knobs: { FAKE_HARNESS_HANG_AFTER: "2" } },
+  hang_ignoring_signals: {
+    fixture: "goose/tools",
+    knobs: { FAKE_HARNESS_HANG_AFTER: "2", FAKE_HARNESS_IGNORE_SIGNALS: "1" },
+  },
+  crash: {
+    fixture: "goose/tools",
+    knobs: {
+      FAKE_HARNESS_CRASH_AFTER: "4",
+      FAKE_HARNESS_CRASH_PARTIAL: "1",
+      FAKE_HARNESS_CRASH_CODE: "1",
+    },
+  },
+  malformed: {
+    fixture: "goose/simple",
+    knobs: { FAKE_HARNESS_MALFORMED_AT: "1", FAKE_HARNESS_CHUNK_BYTES: "29" },
+  },
+  stall: { fixture: "goose/simple", knobs: { FAKE_HARNESS_HANG_AFTER: "1" }, idleTimeoutMs: 300 },
+  error_result: { fixture: "goose/error" },
+};
+
 export interface FakeExecSubjectOptions {
   readonly runner?: ProcessRunner;
   /** Stage the fake harness at the execution site and return paths as seen there. */
@@ -162,7 +188,7 @@ function localWorkspace(runner = createLocalProcessRunner()): FakeExecWorkspace 
 }
 
 export function fakeExecSubject(
-  harness: "claude-code" | "codex" | "opencode" | "pi",
+  harness: "claude-code" | "codex" | "opencode" | "pi" | "goose",
   options: FakeExecSubjectOptions = {},
 ): ConformanceSubject {
   const plans =
@@ -172,7 +198,9 @@ export function fakeExecSubject(
         ? CODEX_PLANS
         : harness === "opencode"
           ? OPENCODE_PLANS
-          : PI_PLANS;
+          : harness === "goose"
+            ? GOOSE_PLANS
+            : PI_PLANS;
   const protocolFor = () => {
     switch (harness) {
       case "claude-code":
@@ -181,6 +209,8 @@ export function fakeExecSubject(
         return codexProtocol();
       case "opencode":
         return opencodeProtocol();
+      case "goose":
+        return gooseProtocol();
       case "pi":
         return piProtocol();
     }
@@ -192,6 +222,8 @@ export function fakeExecSubject(
       case "codex":
         return "gpt-test-model";
       case "opencode":
+        return "anthropic/claude-sonnet-4-6";
+      case "goose":
         return "anthropic/claude-sonnet-4-6";
       case "pi":
         return "claude-sonnet-4-6";

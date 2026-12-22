@@ -312,6 +312,19 @@ describe("issue intake", () => {
     ]);
   });
 
+  it("tells the notifier the lowest role the source admits", async () => {
+    gh.add({ labels: ["factory"], actor: "reader" });
+    const required: unknown[] = [];
+    await once({
+      sources: [{ ...labeled, admission: { requester_roles: ["admin", "maintain"] } }],
+      admission: { requester_roles: ["triage"], on_rejected: "notify_requester" },
+      notifyRejected: async (n) => {
+        required.push([n.sourceType, n.requiredRole]);
+      },
+    });
+    expect(required).toEqual([["github.issue_labeled", "maintain"]]);
+  });
+
   it("admits by role rank: requester_roles [triage] lets write through, [admin] does not", async () => {
     gh.add({ labels: ["factory"], actor: "writer" });
     await once({ admission: { requester_roles: ["admin"] } });

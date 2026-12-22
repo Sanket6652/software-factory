@@ -194,11 +194,11 @@
       "additionalProperties": false,
       "properties": {
         "requester_roles": {
-          "description": "Repository roles the requester must hold. Any one is enough.",
+          "description": "Repository roles the requester must hold. Any one is enough. 'none' admits anyone on GitHub, and only a github.issue_opened source's own admission may list it.",
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["read", "triage", "write", "maintain", "admin"]
+            "enum": ["none", "read", "triage", "write", "maintain", "admin"]
           },
           "uniqueItems": true,
           "minItems": 1
@@ -213,6 +213,24 @@
           "description": "What happens to an inbound event that is not admitted. It is recorded either way.",
           "type": "string",
           "enum": ["notify_requester", "record_only"]
+        }
+      }
+    },
+    "RoleAdmission": {
+      "description": "Admission that needs a repository role: 'none' is not allowed.",
+      "type": "object",
+      "allOf": [
+        {
+          "$ref": "#/$defs/Admission"
+        }
+      ],
+      "properties": {
+        "requester_roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["read", "triage", "write", "maintain", "admin"]
+          }
         }
       }
     },

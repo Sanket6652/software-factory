@@ -1,3 +1,4 @@
+import { gooseCanWrite } from "@agentrail/harness";
 import type { EgressPolicy, Sandbox, SandboxSpec } from "@agentrail/sandbox";
 import type { AgentStageOutcome, BlobStore } from "@agentrail/workflow";
 import { type CommandResult, runCommand } from "./commands.ts";
@@ -8,6 +9,7 @@ import { redactPromptStrings } from "./executor-harness.ts";
 import type { HarnessFactory } from "./executor-types.ts";
 import { REPO_DIR } from "./git.ts";
 import { planOutputs } from "./outputs.ts";
+import { permissionPolicy } from "./permissions.ts";
 import {
   initialPrompt,
   MAX_INPUT_CHARS,
@@ -240,6 +242,17 @@ export function plan(this: Attempt): Step<{ factory: HarnessFactory; provider: C
     return fail(
       "invalid_request",
       "a stage that outputs a git/change needs workspace_write",
+      false,
+    );
+  }
+  if (
+    request.harness === "goose" &&
+    outputs.value.some((o) => o.kind !== "change") &&
+    !gooseCanWrite(permissionPolicy(request.agent.meta, request.permissions))
+  ) {
+    return fail(
+      "invalid_request",
+      "goose can't limit writes to the output directory: a stage with file outputs needs the Write or Bash tool without a pattern",
       false,
     );
   }

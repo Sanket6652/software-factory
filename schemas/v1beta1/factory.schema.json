@@ -439,13 +439,29 @@
             "sources": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/FactoryIntakeSource"
+                "$ref": "#/$defs/FactoryIntakeSource",
+                "if": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "github.issue_opened"
+                    }
+                  }
+                },
+                "else": {
+                  "type": "object",
+                  "properties": {
+                    "admission": {
+                      "$ref": "common.schema.json#/$defs/RoleAdmission"
+                    }
+                  }
+                }
               },
               "minItems": 1
             },
             "admission": {
               "description": "Admission defaults for every source.",
-              "$ref": "common.schema.json#/$defs/Admission"
+              "$ref": "common.schema.json#/$defs/RoleAdmission"
             }
           }
         },

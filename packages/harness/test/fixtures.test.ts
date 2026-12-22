@@ -31,8 +31,10 @@ describe("fixture manifest", () => {
     expect(scenarios.some((s) => s.harness === "pi")).toBe(true);
   });
 
-  it("marks every OpenCode and Pi synthetic fixture in line 1 with its doc URL and read date", () => {
-    const synthetic = scenarios.filter((s) => s.harness === "opencode" || s.harness === "pi");
+  it("marks every synthetic fixture in line 1 with its doc URL and read date", () => {
+    const synthetic = scenarios.filter(
+      (s) => s.harness === "opencode" || s.harness === "pi" || s.name === "goose/ask_question",
+    );
     expect(synthetic.length).toBeGreaterThanOrEqual(10);
     for (const s of synthetic) {
       expect(s.provenance).toBe("from-docs");

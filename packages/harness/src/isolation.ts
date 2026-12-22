@@ -30,7 +30,7 @@ export interface IsolatedLayoutInput {
 export interface IsolatedLayout {
   /** A throwaway `HOME`. */
   readonly home: string;
-  /** `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR` or `PI_CODING_AGENT_DIR`. */
+  /** `CLAUDE_CONFIG_DIR`, `CODEX_HOME`, `OPENCODE_CONFIG_DIR`, `PI_CODING_AGENT_DIR` or `GOOSE_PATH_ROOT`. */
   readonly configDir: string;
   /** Where each skill goes, as `<skillsDir>/<skill name>/SKILL.md`. */
   readonly skillsDir: string;
@@ -79,6 +79,20 @@ export function isolatedLayout(harness: HarnessKind, input: IsolatedLayoutInput)
         harness === "gemini"
           ? [{ path: join(gemini, "settings.json"), content: JSON.stringify(settings) }]
           : [],
+      isolation: { configDir },
+    };
+  }
+  if (harness === "goose") {
+    const configDir = join(input.runDir, "goose");
+    const extensions = Object.fromEntries(
+      servers.map(([name, uri]) => [name, { enabled: true, type: "streamable_http", name, uri }]),
+    );
+    return {
+      home,
+      configDir,
+      skillsDir: join(home, ".agents", "skills"),
+      files: [],
+      env: { HOME: home, GOOSE_PATH_ROOT: configDir, EXTENSIONS: JSON.stringify(extensions) },
       isolation: { configDir },
     };
   }

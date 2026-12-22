@@ -9,7 +9,7 @@ import type { AgentStageRequest, CompiledWorkflow, RunView } from "@agentrail/wo
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startUp, type UpRuntime } from "../src/up.ts";
 import { agentLoader, workerId } from "../src/up-agents.ts";
-import { every } from "../src/up-agents-runtime.ts";
+import { every, rejectionText } from "../src/up-agents-runtime.ts";
 import { parseUpArgs, UP_USAGE, UP_USAGE_LINE } from "../src/up-args.ts";
 import { laneExecutor } from "../src/up-executor.ts";
 import { startModelProxy } from "../src/up-model-proxy.ts";
@@ -922,6 +922,46 @@ describe("telemetry", () => {
       end.resolve(new Response());
     }
   }, 8_000);
+});
+
+describe("factory up --agents: what it tells a requester it doesn't admit", () => {
+  const notice = {
+    deliveryId: "issue.1",
+    repo: "acme/widget",
+    number: 1,
+    url: "https://github.example/acme/widget/issues/1",
+    requester: "stranger",
+    reason: "requester_not_admitted",
+    sourceType: "github.issue_labeled",
+  };
+  const start = "The factory didn't start work on this issue";
+
+  it("names the lowest role the source admits, and what the requester did", () => {
+    for (const requiredRole of ["read", "triage", "write", "maintain", "admin"] as const) {
+      expect(rejectionText({ ...notice, requiredRole })).toBe(
+        `${start}: whoever labels or assigns an issue for the factory needs at least ${requiredRole} access to the repository.`,
+      );
+      expect(rejectionText({ ...notice, sourceType: "github.issue_opened", requiredRole })).toBe(
+        `${start}: whoever opens an issue for the factory needs at least ${requiredRole} access to the repository.`,
+      );
+    }
+  });
+
+  it("doesn't ask for a role when the source needs none", () => {
+    expect(
+      rejectionText({ ...notice, sourceType: "github.issue_opened", requiredRole: "none" }),
+    ).toBe(`${start}: it couldn't confirm which GitHub account opened it.`);
+  });
+
+  it("names no role for a notice an earlier release saved, and keeps the other reasons", () => {
+    expect(rejectionText(notice)).toBe(
+      `${start}: whoever labels or assigns an issue for the factory needs a higher role in the repository.`,
+    );
+    expect(rejectionText({ ...notice, reason: "requester_unknown" })).toBe(
+      `${start}: it couldn't tell who labelled or assigned it.`,
+    );
+    expect(rejectionText({ ...notice, reason: "other" })).toBe(`${start} (other).`);
+  });
 });
 
 describe("factory up --agents: what it refuses before starting anything", () => {

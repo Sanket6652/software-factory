@@ -6,3 +6,6 @@ contact_links:
   - name: Community & Questions
     url: https://discord.gg/8jQhK2pZE
     about: Ask questions and share ideas with the Software Factory community on Discord.
+  - name: GitHub Discussions
+    url: https://github.com/agentrail-co/software-factory/discussions
+    about: Ask setup questions in Q&A, or share a tested gate or workflow configuration in Show and tell.

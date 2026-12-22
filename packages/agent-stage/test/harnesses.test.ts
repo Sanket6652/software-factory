@@ -4,6 +4,7 @@ import {
   claudeCodeProtocol,
   codexProtocol,
   createExecDriver,
+  gooseProtocol,
   type HarnessDriver,
   opencodeProtocol,
   piProtocol,
@@ -47,6 +48,7 @@ describe("resume across sandboxes", () => {
     expect(of(codexProtocol())).toBe(true);
     expect(of(piProtocol())).toBe(true);
     expect(of(opencodeProtocol())).toBe(false);
+    expect(of(gooseProtocol())).toBe(false);
   });
 
   it("refuses OpenCode's resume as a mismatch, so the stage starts a new session", async () => {

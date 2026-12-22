@@ -1844,6 +1844,7 @@ describe("failures", () => {
       [{ outputs: [{ name: "change", type: "git/change" }] }, "invalid_request"],
       [{ pushRef: "refs/heads/main", permissions: "workspace_write" }, "invalid_request"],
       [{ harness: "opencode" }, "harness_unknown"],
+      [{ harness: "goose" }, "invalid_request"],
       [
         { pool: { name: "cloud", spec: { providers: [{ type: "e2b", isolation: "microvm" }] } } },
         "no_sandbox_provider",
@@ -2503,6 +2504,53 @@ describe("runner setup", () => {
       expect.stringMatching(/^Runner setup ran 2 commands in \d+(\.\d)? s\.$/),
     ]);
     expectCleanedUp();
+  });
+
+  test("goose never starts on a checkout with plugins, which it would run outside the policy", async () => {
+    const fake = await implementHarness(change);
+    const run = (setup: string[]) =>
+      createAgentStageExecutor(deps(fake.factory, { harnesses: { goose: fake.factory } })).run(
+        withSetup(implementRequest({ harness: "goose" }), setup),
+        hooks(),
+      );
+    const refused = kind(await run(["mkdir -p .agents/plugins/x"]), "failed");
+    expect(refused).toMatchObject({ retryable: false, error: { code: "invalid_request" } });
+    expect(refused.error.message).toContain(".agents/plugins");
+    expect(await fake.recorded()).toHaveLength(0);
+    // Goose also loads plugins from its config root and HOME, which sit beside the checkout.
+    for (const dir of ["run/goose", "run/home"]) {
+      const user = kind(await run([`mkdir -p ../${dir}/.agents/plugins/x`]), "failed");
+      expect(user).toMatchObject({ retryable: false, error: { code: "invalid_request" } });
+      expect(user.error.message).toContain(`${dir}/.agents/plugins`);
+    }
+    expect(await fake.recorded()).toHaveLength(0);
+    kind(await run(["true"]), "submitted");
+  });
+
+  test("a goose plugin check the sandbox can't run stops the turn but stays retryable", async () => {
+    const fake = await implementHarness(change);
+    const base = deps(fake.factory, { harnesses: { goose: fake.factory } });
+    const local = base.sandboxes.local;
+    if (!local) throw Error("Local sandbox fixture missing");
+    const create: typeof provider.create = async (spec) => {
+      const box = await provider.create(spec);
+      const wrapped: typeof box = Object.create(box);
+      wrapped.exec = async (argv, options) => {
+        if (argv.join(" ").includes(".agents/plugins")) throw Error("exec service down");
+        return box.exec(argv, options);
+      };
+      return wrapped;
+    };
+    const outcome = kind(
+      await createAgentStageExecutor({
+        ...base,
+        sandboxes: { local: { ...local, provider: { ...provider, create } } },
+      }).run(implementRequest({ harness: "goose" }), hooks()),
+      "failed",
+    );
+    expect(outcome).toMatchObject({ retryable: true, error: { code: "sandbox_failed" } });
+    expect(outcome.error.message).toContain("exec service down");
+    expect(await fake.recorded()).toHaveLength(0);
   });
 
   test("a failing command ends the attempt, and the harness never starts", async () => {

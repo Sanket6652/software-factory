@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { RejectionNotice, reader } from "@agentrail/intake";
+import { ISSUE_OPENED, type RejectionNotice, type reader } from "@agentrail/intake";
 import { blobPolicies, type TeamOptions } from "@agentrail/server";
 import type { WebSocketLike } from "@agentrail/slack";
 import {
@@ -95,12 +95,19 @@ export function agentSessionOptions(sessions: Pick<LiveSessions, "session">, tea
   };
 }
 
-const REJECTION: Record<string, string> = {
-  requester_not_admitted:
-    "The factory didn't start work on this issue: whoever labels or assigns an issue for the factory needs write access to the repository.",
-  requester_unknown:
-    "The factory didn't start work on this issue: it couldn't tell who labelled or assigned it.",
-};
+/** The comment on an issue the factory didn't start work on. */
+export function rejectionText({ reason, sourceType, requiredRole }: RejectionNotice): string {
+  const start = "The factory didn't start work on this issue";
+  if (reason === "requester_unknown")
+    return `${start}: it couldn't tell who labelled or assigned it.`;
+  if (reason !== "requester_not_admitted") return `${start} (${reason}).`;
+  // Anyone is admitted, so the refusal was about the account itself.
+  if (requiredRole === "none")
+    return `${start}: it couldn't confirm which GitHub account opened it.`;
+  const who = sourceType === ISSUE_OPENED ? "opens" : "labels or assigns";
+  const role = requiredRole ? `at least ${requiredRole} access to` : "a higher role in";
+  return `${start}: whoever ${who} an issue for the factory needs ${role} the repository.`;
+}
 
 /** Recover leases, open listeners, and return the controls for the coordinator's loops. */
 export async function startAgentsRuntime(
@@ -219,9 +226,7 @@ export async function startAgentsRuntime(
               },
               params: {
                 number: notice.number,
-                body:
-                  REJECTION[notice.reason] ??
-                  `The factory didn't start work on this issue (${notice.reason}).`,
+                body: rejectionText(notice),
               },
             },
             intakeStop.signal,

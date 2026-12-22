@@ -343,18 +343,95 @@ const DEFAULT_IMAGES: Partial<Record<Stack["kind"], string>> = {
   python: "python:3.13-slim",
 };
 
-/** The image the generated runner names, and whether the repository has to build it. */
-export function runnerImage(input: InitInput): { image: string; placeholder: boolean } {
+/**
+ * The image the generated runner names, whether the repository has to build it, and the tag to
+ * build it as (the image itself, unless the runner names a stock image).
+ */
+export function runnerImage(input: InitInput): {
+  image: string;
+  placeholder: boolean;
+  tag: string;
+} {
+  const tag = `${input.name}-factory-runner:latest`;
   const stock = DEFAULT_IMAGES[input.stack.kind];
-  return stock
-    ? { image: stock, placeholder: false }
-    : { image: `${input.name}-factory-runner:latest`, placeholder: true };
+  return stock ? { image: stock, placeholder: false, tag } : { image: tag, placeholder: true, tag };
 }
 
-function missingLockfileNote(stack: Stack): string | undefined {
+/** A starter Dockerfile in the software-factory repository, and what the runner needs with it. */
+export interface RunnerStarter {
+  /** Its path in the software-factory repository; undefined when there is none for the stack. */
+  file: string | undefined;
+  /** The stack, as the next steps name it. */
+  label: string;
+  /** Where the image holds the installed node_modules, which `setup` copies from. */
+  deps: string | undefined;
+  /**
+   * Copies the dependencies the image installed into each checkout. It does nothing when the
+   * image doesn't have them, so `factory baseline --isolation local` still runs on this machine.
+   */
+  setup: string | undefined;
+}
+
+/**
+ * Copies every node_modules tree under `dir` (the root's and each workspace's) into the checkout
+ * at the same paths. It does nothing when `dir` is missing or holds no node_modules, and never
+ * overwrites a file the checkout already has (GNU tar's --skip-old-files: the runner images are
+ * Debian). bash's errexit and pipefail make a failing find or either tar fail the step.
+ */
+export function copyNodeModules(dir: string): string {
+  return `if [ -d ${dir} ]; then bash -euo pipefail -c 'dirs=$(cd ${dir} && find . -name node_modules -prune -type d); [ -z "$dirs" ] || (cd ${dir} && printf "%s\\n" "$dirs" | tar -cf - -T -) | tar -xf - --skip-old-files'; fi`;
+}
+
+/** The starter Dockerfile for a stack (action/runner/ in the software-factory repository). */
+export function runnerStarter(stack: Stack): RunnerStarter {
+  switch (stack.kind) {
+    case "node":
+      return stack.packageManager === "bun"
+        ? {
+            file: "action/runner/Dockerfile",
+            label: "Bun",
+            deps: "/opt/factory-ci",
+            setup: copyNodeModules("/opt/factory-ci"),
+          }
+        : {
+            file: "action/runner/Dockerfile.node",
+            label: "Node",
+            deps: "/opt/deps",
+            setup: copyNodeModules("/opt/deps"),
+          };
+    case "python":
+      return {
+        file: "action/runner/Dockerfile.python",
+        label: "Python",
+        deps: undefined,
+        setup: undefined,
+      };
+    case "go":
+      return {
+        file: "action/runner/Dockerfile.go",
+        label: "Go",
+        deps: undefined,
+        setup: undefined,
+      };
+    case "rust":
+      return {
+        file: "action/runner/Dockerfile.rust",
+        label: "Rust",
+        deps: undefined,
+        setup: undefined,
+      };
+    default:
+      return { file: undefined, label: stack.kind, deps: undefined, setup: undefined };
+  }
+}
+
+/** Why there is no install command, and how to get one; undefined when there is one. */
+export function missingInstallNote(stack: Stack): string | undefined {
   if (stack.commands.install) return undefined;
   if (stack.kind === "rust")
     return "no Cargo.lock was found; run `cargo generate-lockfile` and commit `Cargo.lock` before building the image, then fetch with `cargo fetch --locked`";
+  if (stack.kind === "python" && stack.packageManager === "pip")
+    return "no requirements file was found; list pyproject.toml's third-party dependencies (and test extras) in requirements.txt and install them with `pip install -r requirements.txt`. Never `pip install -e .`: the tests would import that stale copy of your package, not the checkout under test";
   if (stack.kind !== "node") return undefined;
   switch (stack.packageManager) {
     case "npm":
@@ -387,12 +464,21 @@ function runnerYaml(input: InitInput): string {
   const { image, placeholder } = runnerImage(input);
   const environment = stack.devcontainer
     ? `  # This repository's devcontainer. The verifier can't build a devcontainer yet: build an image
-  # from it and replace this line with \`environment: { image: "<that image>" }\`.
+  # from it (\`devcontainer build --workspace-folder . --image-name ${runnerImage(input).tag}\`)
+  # and replace this line with \`environment: { image: "${runnerImage(input).tag}" }\`.
   environment: { devcontainer: ${q(stack.devcontainer)} }`
     : placeholder
       ? `  # Build this image yourself and keep the name in step with it. See the note above.
   environment: { image: ${q(image)} }`
       : `  environment: { image: ${q(image)} }`;
+  const starter = runnerStarter(stack);
+  // A devcontainer image needs it too: the checkout has no node_modules of its own.
+  const setup = starter.setup
+    ? `  # Copies the dependencies the image installed into each checkout, when it has them.
+  setup:
+    - ${q(starter.setup)}
+`
+    : "";
   const verify =
     commands.length > 0
       ? `  # The commands the gates in ../gates/ run, as \`{{ runner.verify_commands.<name> }}\`.
@@ -402,21 +488,20 @@ ${commands.join("\n")}`
   #   verify_commands: { test: "make test" }
   # then add a \`command\` gate that runs \`{{ runner.verify_commands.test }}\` (see the README).`;
   const found = stack.evidence.map((e) => `#   ${e}`).join("\n");
-  const missingLockfile = missingLockfileNote(stack);
-  const installed = missingLockfile
-    ? `the installed dependencies (${missingLockfile})`
+  const missingInstall = missingInstallNote(stack);
+  const installed = missingInstall
+    ? `the installed dependencies (${missingInstall})`
     : `the installed dependencies${stack.commands.install ? ` (\`${stack.commands.install}\`)` : ""}`;
   const needs = input.verifyOnly
     ? `# The sandbox has no network and no credentials. So the image must already hold the toolchain,
 # ${installed} and Python 3.12+, which the sandbox's
 # process wrapper needs. Build it from the base branch, outside the sandbox;
-# action/runner/Dockerfile in the software-factory repository is a worked example.`
+# ${starter.file ? `${starter.file} in the software-factory repository is a worked example.` : "`factory init` printed the steps."}`
     : `# The sandbox has no network and no credentials. So the image must already hold the toolchain,
 # ${installed} and Python 3.12+, which the sandbox's
 # process wrapper needs, and, because the agents run in it too, git and the \`${input.imported?.cli ?? "claude"}\` CLI at a
 # pinned version. Build it from the base branch, outside the sandbox. In the software-factory
-# repository, action/runner/Dockerfile.agent is a worked example for agents, and
-# action/runner/Dockerfile one for the gates alone.`;
+# repository, action/runner/Dockerfile.agent is a worked example for agents${starter.file ? `, and\n# ${starter.file} one for the gates alone` : ""}.`;
   return `# The sandbox the gates${input.verifyOnly ? "" : " and the agents"} run in. Written by \`factory init\` from what it found here:
 ${found}
 #
@@ -428,7 +513,7 @@ spec:
 ${environment}
   resources: { cpu: 2, memory_gb: 4 }
   isolation: [container]
-${verify}
+${setup}${verify}
   lifetime: { ttl: 1h }
 `;
 }

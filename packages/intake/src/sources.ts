@@ -7,6 +7,8 @@
  * - `github.issue_assigned`, `filter: { assignee?, repos? }`: an open issue assigned to the
  *   assignee, by default the factory's bot login.
  * - `github.issue`, `filter: { label | labels, assignee?, repos? }`: either.
+ * - `github.issue_opened`, `filter: { repos? }`: an issue opened after the source was first seen,
+ *   asked for by its author.
  * - `schedule.cron`, `filter: { cron, title?, body?, repo?, params? }`: a work item at each due
  *   time (five-field cron, UTC).
  *
@@ -16,14 +18,21 @@
  * than match on a rule this version can't read. A `when` expression or a `{{ }}` dedupe-key
  * template needs a CEL evaluator (`WorkIntakeOptions.cel`); without one it is an error too.
  *
- * Admission is per source, over the `intake.admission` defaults, field by field.
+ * Admission is per source, over the `intake.admission` defaults, field by field. The role `none`
+ * admits anyone on GitHub, so only a `github.issue_opened` source's own admission may list it.
  */
 import { createHash } from "node:crypto";
 import type { Admission } from "@agentrail/contracts";
 import { type Cron, parseCron } from "./cron.ts";
 import { repository } from "./github.ts";
 
-export const ISSUE_TYPES = ["github.issue", "github.issue_labeled", "github.issue_assigned"];
+export const ISSUE_OPENED = "github.issue_opened";
+export const ISSUE_TYPES = [
+  "github.issue",
+  "github.issue_labeled",
+  "github.issue_assigned",
+  ISSUE_OPENED,
+];
 export const CRON_TYPE = "schedule.cron";
 
 /** One configured source, as factory.yaml (or a workflow's `intake`, with its name) gives it. */
@@ -37,11 +46,12 @@ export type WorkSourceConfig = {
   workflow: string;
 };
 
-export type Role = "read" | "triage" | "write" | "maintain" | "admin";
-const ROLES = ["none", "read", "triage", "write", "maintain", "admin"];
+/** Lowest first: a role's index is its rank. */
+export const ROLES = ["none", "read", "triage", "write", "maintain", "admin"] as const;
+export type Role = (typeof ROLES)[number];
 /** none 0, read 1, triage 2, write 3, maintain 4, admin 5; `undefined` for anything else. */
 export function roleRank(role: unknown): number | undefined {
-  const rank = typeof role === "string" ? ROLES.indexOf(role) : -1;
+  const rank = ROLES.indexOf(role as Role);
   return rank < 0 ? undefined : rank;
 }
 
@@ -110,7 +120,7 @@ function resolveAdmission(own?: Admission, defaults?: Admission): ResolvedAdmiss
   const dedupeKey = own?.dedupe_key ?? defaults?.dedupe_key;
   return {
     roles,
-    minRank: Math.min(...roles.map((r) => roleRank(r) || Number.POSITIVE_INFINITY)),
+    minRank: Math.min(...roles.map((r) => roleRank(r) ?? Number.POSITIVE_INFINITY)),
     ignoreBots: own?.ignore_bots ?? defaults?.ignore_bots ?? true,
     onRejected: own?.on_rejected ?? defaults?.on_rejected ?? "record_only",
     ...(dedupeKey === undefined ? {} : { dedupeKey }),
@@ -158,6 +168,11 @@ export function compileWorkSources(
       fail("requester_roles has an unknown role");
       continue;
     }
+    const ownRoles = source.type === ISSUE_OPENED ? source.admission?.requester_roles : undefined;
+    if (admission.minRank === 0 && !ownRoles) {
+      fail("requester_roles: none is only for a github.issue_opened source's own admission");
+      continue;
+    }
     const key =
       source.id ??
       `s_${createHash("sha256")
@@ -180,6 +195,9 @@ export function compileWorkSources(
     };
     try {
       if (isIssue) {
+        const isOpened = source.type === ISSUE_OPENED;
+        if (isOpened && Object.keys(filter).some((k) => k !== "repo" && k !== "repos"))
+          throw Error("github.issue_opened takes only filter.repos");
         const labels = filter.label ?? filter.labels;
         if (filter.label !== undefined && filter.labels !== undefined)
           throw Error("set label or labels, not both");
@@ -192,7 +210,7 @@ export function compileWorkSources(
           throw Error("assignee must be a login");
         const assignee =
           (filter.assignee as string | undefined) ??
-          (source.type === "github.issue_labeled" ? undefined : input.botLogin);
+          (source.type === "github.issue_labeled" || isOpened ? undefined : input.botLogin);
         if (source.type === "github.issue_labeled" && labelList.length === 0)
           throw Error("needs filter.label or filter.labels");
         if (source.type === "github.issue_labeled" && filter.assignee !== undefined)

@@ -21,7 +21,7 @@ function sandboxSuites(
   spec: SandboxSpec,
 ) {
   describe(name, () => {
-    for (const harness of ["claude-code", "codex", "opencode", "pi"] as const) {
+    for (const harness of ["claude-code", "codex", "opencode", "pi", "goose"] as const) {
       const subject = fakeExecSubject(harness, {
         async workspace(fixture) {
           const box = await provider.create(spec);

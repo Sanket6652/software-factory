@@ -1,15 +1,28 @@
 .factory/gates/dup-a.yaml:3:19  warning  metadata.name "same" doesn't match the file name "dup-a"  [name-filename-mismatch]
+  Rename the file to `<metadata.name>.yaml`, or change metadata.name.
 .factory/gates/dup-b.yaml:3:19  error  Gate "same" is already defined in .factory/gates/dup-a.yaml  [duplicate-name]
+  Rename one of the two (its metadata.name and its file), or delete the duplicate.
 .factory/gates/dup-b.yaml:3:19  warning  metadata.name "same" doesn't match the file name "dup-b"  [name-filename-mismatch]
+  Rename the file to `<metadata.name>.yaml`, or change metadata.name.
 .factory/gates/no-kind.yaml:1:1  error  missing required property "kind" (expected Gate)  [schema]
+  Add `kind: Gate` at the top level of the file.
 .factory/gates/no-metadata.yaml:1:1  error  missing required property "metadata"  [schema:required]
+  Add `metadata:` to this mapping.
 .factory/gates/wrong-dir.yaml:2:7  error  kind Runner doesn't belong here; files in this location must be kind Gate  [kind-mismatch]
+  Move the file to the directory for its kind, or change `kind:` to match.
 .factory/gates/wrong_version.yaml:1:13  error  must be "factory/v1beta1", not "factory/v2"  [schema:const]
+  Set the value to "factory/v1beta1".
 .factory/notes/ignored.yaml  warning  YAML file is not in a directory `factory validate` reads (workflows, gates, approvals, profiles, runners, pools, routers, benchmarks), so it was skipped  [unrecognized-file]
+  Move the file into a directory `factory validate` reads (workflows, gates, approvals, profiles, runners, pools), or delete it.
 .factory/profiles/unknown-kind.yaml:2:7  error  unknown kind "Profile"; expected one of: Factory, WorkflowTemplate, Gate, ApprovalPolicy, TaskProfile, Runner, Pool, ModelRouter, BenchmarkSuite  [unknown-kind]
+  Set `kind:` to the kind this location holds (factory.yaml: Factory, workflows/: WorkflowTemplate, gates/: Gate, approvals/: ApprovalPolicy, profiles/: TaskProfile, runners/: Runner, pools/: Pool).
 .factory/workflows/bad-stages.yaml:6:24  error  must be one of "agent", "gate", "approval", "effect", "verify_live", "spawn", "wait", "fanout", "loop", not "teleport"  [schema:enum]
+  Replace the value with one of: "agent", "gate", "approval", "effect", "verify_live", "spawn", "wait", "fanout", "loop".
 .factory/workflows/bad-stages.yaml:7:7  error  missing required property "id"  [schema:required]
+  Add `id:` to this mapping.
 .factory/workflows/bad-stages.yaml:8:7  error  must be a mapping, not a string  [schema:type]
+  Change the value to a mapping.
 .factory/workflows/list-doc.yaml:1:1  error  the document must be a mapping  [schema]
+  Rewrite the file as a mapping with `apiVersion: factory/v1beta1`, `kind:`, `metadata:` and `spec:`.
 
 factory validate: failed. 10 errors, 3 warnings in 10 files.

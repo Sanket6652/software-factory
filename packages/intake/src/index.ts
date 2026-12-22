@@ -58,6 +58,7 @@ export { slackAdapter } from "./push/slack.ts";
 export {
   CRON_TYPE,
   compileWorkSources,
+  ISSUE_OPENED,
   ISSUE_TYPES,
   type WorkSourceConfig,
   type WorkSources,

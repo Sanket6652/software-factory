@@ -1,11 +1,20 @@
 .factory/workflows/a.flow.yaml:4:10  error  `extends` forms a cycle: a.flow@1 → b.flow@1 → a.flow@1  [extends-cycle]
+  Remove one `extends:` in the chain, so it ends at a template that extends nothing.
 .factory/workflows/bad-ref.yaml:4:10  error  `extends` must look like name@version, such as dev.issue-to-pr@7  [extends-invalid]
+  Write `extends:` as name@version, for example dev.issue-to-pr@7.
 .factory/workflows/bad-ref.yaml:4:10  error  "not valid!" doesn't match "^[a-z0-9](?:[a-z0-9._-]{0,61}[a-z0-9])?@[1-9][0-9]*$" (A workflow template pinned to a version: '<name>@<version>')  [schema:pattern]
+  Rewrite the value so it matches the pattern in the message.
 .factory/workflows/from-pack.yaml:4:10  warning  base template some.pack.template@4 isn't in .factory/workflows. Pack templates aren't available offline yet, so references that could come from it aren't checked  [extends-unresolved]
+  Add the base template to .factory/workflows/, or correct its name and version. Until it resolves, the gates, stages and approvals it would provide aren't checked.
 .factory/workflows/overlay.yaml:7:5  error  gate "visual" is new in this overlay, so it needs a `kind`  [overlay-incomplete]
+  Add `kind:` (it is new in this overlay), or correct the name so it matches the one in the base template.
 .factory/workflows/overlay.yaml:9:39  error  can't add "tests" to stage "implement" `gates`: it is already there  [overlay-add-duplicate]
+  Delete the entry from `add`; the base already has it.
 .factory/workflows/overlay.yaml:9:64  error  can't remove "lint" from stage "implement" `gates`: the base doesn't have it  [overlay-remove-missing]
+  Delete the entry from `remove`, or correct its name.
 .factory/workflows/overlay.yaml:10:7  error  stage "extra" is new in this overlay, so it needs a `kind`  [overlay-incomplete]
+  Add `kind:` (it is new in this overlay), or correct the name so it matches the one in the base template.
 .factory/workflows/overlay.yaml:11:59  error  unknown gate "missing": not defined in this workflow's `gates` or in .factory/gates/  [unknown-gate]
+  Use one of the gates that exist: "tests", "visual"; or define "missing".
 
 factory validate: failed. 8 errors, 1 warning in 7 files.

@@ -26,6 +26,9 @@ export type FakeIssue = {
   labels: string[];
   assignees: string[];
   author: string;
+  /** The author's account id, 7 by default. */
+  authorId?: number;
+  createdAt?: number;
   updatedAt: number;
   /** Listed by the issues API as a pull request. */
   pullRequest?: boolean;
@@ -38,6 +41,8 @@ export type FakeIssue = {
   }[];
 };
 
+const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
+
 function issueJson(issue: FakeIssue) {
   return {
     url: `https://api.github.example/repos/${repo}/issues/${issue.number}`,
@@ -46,7 +51,7 @@ function issueJson(issue: FakeIssue) {
     node_id: `I_kwDO${issue.number}`,
     number: issue.number,
     title: issue.title,
-    user: { ...user(issue.author), id: 7, site_admin: false },
+    user: { ...user(issue.author), id: issue.authorId ?? 7, site_admin: false },
     labels: issue.labels.map((name, i) => ({
       id: 200 + i,
       name,
@@ -58,8 +63,8 @@ function issueJson(issue: FakeIssue) {
     assignee: issue.assignees[0] ? user(issue.assignees[0]) : null,
     assignees: issue.assignees.map(user),
     comments: 0,
-    created_at: "2026-11-01T00:00:00Z",
-    updated_at: new Date(issue.updatedAt).toISOString().replace(/\.\d{3}Z$/, "Z"),
+    created_at: iso(issue.createdAt ?? Date.UTC(2026, 10, 1)),
+    updated_at: iso(issue.updatedAt),
     closed_at: issue.state === "closed" ? "2026-11-02T00:00:00Z" : null,
     author_association: "NONE",
     body: issue.body,
@@ -69,7 +74,7 @@ function issueJson(issue: FakeIssue) {
   };
 }
 
-export function issueForge(options: { pageSize?: number } = {}) {
+export function issueForge(options: { pageSize?: number; date?: () => number } = {}) {
   const pageSize = options.pageSize ?? 100;
   const issues: FakeIssue[] = [];
   const roles = new Map<
@@ -106,6 +111,7 @@ export function issueForge(options: { pageSize?: number } = {}) {
       const data = listed.slice((page - 1) * pageSize, page * pageSize).map(issueJson);
       const tag = `W/"${createHash("sha256").update(JSON.stringify(data)).digest("hex").slice(0, 20)}"`;
       const headers = new Headers({ etag: tag });
+      if (options.date) headers.set("date", new Date(options.date()).toUTCString());
       if (listed.length > page * pageSize) {
         const next = new URL(url);
         next.searchParams.set("page", String(page + 1));

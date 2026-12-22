@@ -25,14 +25,18 @@ interface Example {
   readonly doc: unknown;
 }
 
-const examples: Example[] = listFiles(examplesDir, ".yaml").flatMap((file) =>
-  readYaml(`${examplesDir}/${file}`).map((doc, index) => ({
-    file,
-    index,
-    doc,
-    kind: RECORD_KINDS.find(([prefix]) => file.startsWith(prefix))?.[1] ?? documentKind(doc),
-  })),
-);
+// Community recipes under examples/community/ are standalone workspaces, validated on
+// their own; their Factory/WorkflowTemplate/Pool documents are not part of this inventory.
+const examples: Example[] = listFiles(examplesDir, ".yaml")
+  .filter((file) => !file.startsWith("community/"))
+  .flatMap((file) =>
+    readYaml(`${examplesDir}/${file}`).map((doc, index) => ({
+      file,
+      index,
+      doc,
+      kind: RECORD_KINDS.find(([prefix]) => file.startsWith(prefix))?.[1] ?? documentKind(doc),
+    })),
+  );
 const ofKind = <T>(kind: SchemaKind): T[] =>
   examples.filter((example) => example.kind === kind).map((example) => example.doc as T);
 const named = (kind: SchemaKind): string[] =>

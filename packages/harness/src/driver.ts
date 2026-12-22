@@ -144,6 +144,8 @@ export interface ResumeBundle {
   readonly stageId: string;
   /** The harness's own session or thread id. */
   readonly sessionId: string;
+  /** `ExecProtocol.resumeKey` of the exporting session, for harnesses that have one. */
+  readonly resumeKey?: string;
   /** Turns completed so far; the next turn is `turns + 1`. */
   readonly turns: number;
   readonly cwd: string;

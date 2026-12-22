@@ -97,12 +97,28 @@
         "sources": {
           "type": "array",
           "items": {
-            "$ref": "common.schema.json#/$defs/IntakeSource"
+            "$ref": "common.schema.json#/$defs/IntakeSource",
+            "if": {
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "github.issue_opened"
+                }
+              }
+            },
+            "else": {
+              "type": "object",
+              "properties": {
+                "admission": {
+                  "$ref": "common.schema.json#/$defs/RoleAdmission"
+                }
+              }
+            }
           },
           "minItems": 1
         },
         "admission": {
-          "$ref": "common.schema.json#/$defs/Admission"
+          "$ref": "common.schema.json#/$defs/RoleAdmission"
         }
       }
     },

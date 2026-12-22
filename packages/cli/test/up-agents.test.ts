@@ -140,6 +140,8 @@ async function setup(
   options: {
     slowTriage?: boolean;
     workflowYaml?: string;
+    /** The issue sources, in place of FACTORY_YAML's. */
+    sources?: string;
     forge?: AgentForge;
     proxy?: FakeGitProxy;
     harness?: "claude-code" | "codex";
@@ -217,11 +219,16 @@ async function setup(
   if (!options.forge)
     for (const [path, text] of Object.entries({
       "factory.yaml": FACTORY_YAML.replace(
-        "harness: claude-code",
-        options.maxCostUsd === undefined
-          ? `harness: ${kind}`
-          : `harness: ${kind}, limits: { max_cost_usd: ${options.maxCostUsd} }`,
-      ).replace("{ type: local, isolation: direct }", () => pool),
+        / {4}sources:\n[\s\S]*?(?= {2}pools:)/,
+        (sources) => options.sources ?? sources,
+      )
+        .replace(
+          "harness: claude-code",
+          options.maxCostUsd === undefined
+            ? `harness: ${kind}`
+            : `harness: ${kind}, limits: { max_cost_usd: ${options.maxCostUsd} }`,
+        )
+        .replace("{ type: local, isolation: direct }", () => pool),
       "runners/default.yaml": RUNNER_YAML,
       "workflows/acme.yaml": options.workflowYaml ?? WORKFLOW_YAML,
     })) {
@@ -642,6 +649,35 @@ describe("factory up --agents: an issue to a merged pull request", () => {
     await expect(setup(dir, FIX, { prices: "{ not json" })).rejects.toThrow(
       /--prices prices\.json/,
     );
+  }, 120_000);
+
+  it("starts a run for a non-collaborator's new issue, and none for the backlog", async () => {
+    s = await setup(dir, FIX, {
+      sources: `    sources:
+      - id: community
+        type: github.issue_opened
+        filter: { repos: [${SLUG}] }
+        admission: { requester_roles: [none] }
+        workflow: acme.issue-to-pr
+`,
+    });
+    const { forge } = s;
+    const text = { title: "add() subtracts", body: "add(2, 3) is -1." };
+    forge.issue({ ...text, author: "stranger" });
+    await s.started.agents?.pollOnce();
+    expect(await api<RunsResponse>(s, API_ROUTES.runs)).toEqual([]);
+
+    const fresh = forge.issue({ ...text, author: "stranger", createdAt: Date.now() + 1000 });
+    await s.started.agents?.pollOnce();
+    const runs = await api<RunsResponse>(s, API_ROUTES.runs);
+    expect(runs).toHaveLength(1);
+    const created = (await allEvents(s)).find((e) => e.type === "work_item.created");
+    expect(created?.payload).toMatchObject({
+      workItem: {
+        source: { type: "github.issue_opened", externalId: `${SLUG}#${fresh.number}` },
+        requester: { kind: "user", id: "stranger" },
+      },
+    });
   }, 120_000);
 
   it("triage, plan approved over HTTP, implement, gates, draft PR, GitHub review, merge", async () => {

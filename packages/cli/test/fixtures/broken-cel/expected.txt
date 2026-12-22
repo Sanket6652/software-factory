@@ -1,13 +1,24 @@
 .factory/workflows/cel.yaml:10:17  error  CEL expression "": expression must be a non-empty string (at character 0)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:10:17  error  must not be empty  [schema:minLength]
+  Add the missing content, or remove the field if it is optional.
 .factory/workflows/cel.yaml:11:17  error  this must be a CEL expression written as a string  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:11:17  error  must be a string, not a boolean  [schema:type]
+  Change the value to a string.
 .factory/workflows/cel.yaml:15:35  error  CEL expression "   ": expression must be a non-empty string (at character 0)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:16:38  error  template expression "": expression must be a non-empty string (at character 0)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:18:35  error  CEL expression "risk.tier": expected bool result, got string (at character 4)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:18:57  error  template expression "report.score": expected string result, got double (at character 6)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:20:35  error  CEL expression "notes.size > 1": undeclared reference to 'notes' (at character 0). Note: artifact "notes" declares no `schema`, so CEL can't read its fields; add spec.artifacts.notes.schema  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:21:35  error  CEL expression "report.score + 1 > 2.0": found no matching overload for '_+_' applied to '(double, int)' (at character 13)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 .factory/workflows/cel.yaml:22:35  error  CEL expression "work.nope == 'x'": undefined field 'nope' (at character 4)  [cel-error]
+  Fix the expression. Only the variables in scope at this position can be read, and CEL doesn't mix int and double (see the note in the message, and "CEL scopes" in packages/cli/README.md).
 
 factory validate: failed. 11 errors, 0 warnings in 2 files.

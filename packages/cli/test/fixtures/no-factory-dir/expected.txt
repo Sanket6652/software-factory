@@ -1,3 +1,4 @@
 no-factory-dir  error  no .factory directory found in no-factory-dir  [no-factory-dir]
+  Run `factory init` (or `factory init --verify-only`) in the repository root.
 
 factory validate: failed. 1 error, 0 warnings in 0 files.

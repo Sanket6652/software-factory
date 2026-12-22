@@ -1,0 +1,8 @@
+{
+  "kind": "Factory",
+  "why": "The role none on a source that isn't github.issue_opened.",
+  "error": {
+    "pointer": "/spec/intake/sources/0/admission/requester_roles/0",
+    "keyword": "enum"
+  }
+}

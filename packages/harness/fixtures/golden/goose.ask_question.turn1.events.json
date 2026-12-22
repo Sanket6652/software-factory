@@ -1,0 +1,78 @@
+[
+  {
+    "type": "turn.started",
+    "seq": 1,
+    "turn": 1
+  },
+  {
+    "type": "session.started",
+    "sessionId": "factory-r_conformance-implement",
+    "seq": 2,
+    "turn": 1
+  },
+  {
+    "type": "tool.started",
+    "callId": "call_gask",
+    "name": "factory__ask",
+    "kind": "question",
+    "input": {
+      "question": "Should the migration target Postgres 16 or 17?"
+    },
+    "seq": 3,
+    "turn": 1
+  },
+  {
+    "type": "question.asked",
+    "questionId": "call_gask",
+    "text": "Should the migration target Postgres 16 or 17?",
+    "seq": 4,
+    "turn": 1
+  },
+  {
+    "type": "tool.completed",
+    "callId": "call_gask",
+    "name": "factory__ask",
+    "status": "ok",
+    "output": "asked",
+    "seq": 5,
+    "turn": 1
+  },
+  {
+    "type": "usage",
+    "usage": {
+      "inputTokens": 900,
+      "outputTokens": 30,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0
+    },
+    "cost": {
+      "usd": 0.002,
+      "source": "reported"
+    },
+    "seq": 6,
+    "turn": 1
+  },
+  {
+    "type": "turn.completed",
+    "status": "completed",
+    "usage": {
+      "inputTokens": 900,
+      "outputTokens": 30,
+      "cacheReadTokens": 0,
+      "cacheWriteTokens": 0,
+      "reasoningTokens": 0
+    },
+    "cost": {
+      "usd": 0.002,
+      "source": "reported"
+    },
+    "sessionId": "factory-r_conformance-implement",
+    "question": {
+      "questionId": "call_gask",
+      "text": "Should the migration target Postgres 16 or 17?"
+    },
+    "seq": 7,
+    "turn": 1
+  }
+]

@@ -6,7 +6,7 @@ source checkout, substitute `bun packages/cli/src/bin.ts` for `factory`.
 ## `factory init`
 
 Run `factory init --dry-run` to preview the files for this repository. The CLI detects
-Node package managers (including Bun), Python and Go projects, their check commands,
+Node package managers (including Bun), Python, Go and Rust projects, their check commands,
 and devcontainer settings. `factory init` writes the workflows, gate definitions,
 runner, agents and editor support, reports each file, then validates and compiles the
 result. Review the runner image and its installed dependencies before running gates or
@@ -28,6 +28,20 @@ merged pull request:
   version 2, so it doesn't shadow the version 1 it extends and is the one a run picks.
 - `agents/triage.md`, `plan.md` and `implement.md`: the default agents, from the copies
   embedded in `@agentrail/agent-stage`, so the compiled binary needs no files on disk.
+
+The first next step builds the runner image. For npm, pnpm and yarn, Python, Go and Rust
+it names the starter Dockerfile in this repository (`action/runner/Dockerfile.node`,
+`.python`, `.go`, `.rust`; Bun uses `action/runner/Dockerfile`), the `curl` command that fetches it at the
+CLI's release tag into `.factory/runner.Dockerfile`, what to edit in it, and the exact
+`docker build` command; JVM and Ruby get written steps, as there is no starter. Node
+runners get a `setup` step that copies every `node_modules` tree the image holds (the
+root's and each workspace's, from `/opt/deps`, or `/opt/factory-ci` for Bun) into each
+checkout without overwriting committed files, and does nothing when the image has none, so
+`factory baseline --isolation local` still works. In a workspace repository, the
+Dockerfile must also copy each workspace's `package.json` (and `pnpm-workspace.yaml`).
+A stack found beside the one used (a Python service in a Node repository) gets no gates;
+init says how to add them. A devcontainer can't be used until you build an image from it:
+init prints the `devcontainer build` command (which doesn't run `postCreateCommand`).
 
 It prints the next steps: `factory baseline`, `factory simulate`,
 `factory github-app create --preset 1b`, then `factory up --agents`, then label an issue.
@@ -382,6 +396,8 @@ docker build -t agentrail-egress-gateway:local "$FACTORY_HOME/share/factory/gate
 export ANTHROPIC_API_KEY=…        # read by the model proxy only; never written or passed to a sandbox
 factory up --agents --owner <your-github-login>
 ```
+
+A `github.issue_opened` intake source starts a run for each newly opened issue. Its `requester_roles` may include `none`, which admits anyone on GitHub, so read [the intake README](../intake/README.md#issues-and-schedules-milestone-1b) first. With `on_rejected: notify_requester`, the comment on an issue whose requester isn't admitted names the lowest role the source accepts.
 
 To try agents without GitHub at all, use [`factory up --agents --local`](#factory-up---agents---local) below.
 

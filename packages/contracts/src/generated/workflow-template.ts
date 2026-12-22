@@ -2,7 +2,6 @@
 
 import type { ApprovalPolicyPatch, ApprovalPolicySpec } from "./approval-policy.ts";
 import type {
-  Admission,
   ApiVersion,
   ArtifactType,
   AutonomyMode,
@@ -14,6 +13,7 @@ import type {
   PinnedWorkflowRef,
   PrincipalRef,
   RiskTier,
+  RoleAdmission,
   Sha256,
 } from "./common.ts";
 import type { GatePatch, GateSpec } from "./gate.ts";
@@ -61,7 +61,7 @@ export type WorkflowOverlay = {
 
 export type WorkflowIntake = {
   sources: IntakeSource[];
-  admission?: Admission;
+  admission?: RoleAdmission;
 };
 
 /**

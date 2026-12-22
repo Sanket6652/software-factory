@@ -1,0 +1,36 @@
+title: "[Show and tell] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Share a real gate or workflow configuration that works for you.
+        Please remove tokens, secrets, and private URLs before posting.
+  - type: textarea
+    id: setup
+    attributes:
+      label: What did you build?
+      description: The repository shape (for example monorepo, Rust, Python, or Go), the agent harness, and what the gate or workflow checks.
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Paste the relevant `.factory/` gate or workflow configuration, redacted.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: validation
+    attributes:
+      label: How did you verify it?
+      description: The commands you ran (for example `factory validate`) and what passed.
+      placeholder: |
+        factory validate
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Notes and limitations
+      description: Anything adopters should know before copying this setup.

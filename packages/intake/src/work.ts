@@ -9,16 +9,21 @@
  * labels or assignees changed, or first seen); each one is recorded once, with its outcome:
  *
  * - `ignored`: no source matched (`label_missing`, `not_assigned`, `not_labeled_or_assigned`,
- *   `no_source_matched`, `when_false`), the issue is closed (`issue_closed`), or the requester is
- *   a bot and the source ignores bots (`requester_is_bot`).
+ *   `not_newly_opened`, `no_source_matched`, `when_false`), the issue is closed (`issue_closed`),
+ *   or the requester is a bot and the source ignores bots (`requester_is_bot`).
  * - `rejected`: the requester's role is below `requester_roles` (`requester_not_admitted`), or no
  *   labelled/assigned event names a requester (`requester_unknown`).
- * - `matched`: a work item was submitted (`label_matched`, `assigned_to_bot`).
+ * - `matched`: a work item was submitted (`label_matched`, `assigned_to_bot`, `issue_opened`).
  * - `duplicate`: the issue's dedupe key already has a work item (`already_submitted` when this
  *   intake submitted it, `dedupe_key_exists` when the coordinator says so).
  *
  * The requester is whoever applied the matching label or made the assignment (the issue events
- * API), not the issue's author: that person asked the factory to act.
+ * API), not the issue's author: that person asked the factory to act. For `github.issue_opened`,
+ * opening the issue is the request, so it is the author.
+ *
+ * A `github.issue_opened` source decides once per issue, on its first observation, and only for
+ * issues created after the source was first seen in that repository. A later edit, label or
+ * reopening is not a new issue.
  *
  * Schedules: each `schedule.cron` source fires at its due times (UTC). A new source starts from
  * the time it is first seen. After downtime, only the latest missed due time fires (catch-up at
@@ -47,7 +52,10 @@ import {
   CRON_TYPE,
   type CronSource,
   compileWorkSources,
+  ISSUE_OPENED,
   type IssueSource,
+  ROLES,
+  type Role,
   type WorkSourceConfig,
   type WorkSources,
 } from "./sources.ts";
@@ -67,7 +75,10 @@ export type RejectionNotice = {
   /** Absent when no requester could be found. */
   requester?: string;
   reason: string;
+  sourceType: string;
   sourceId?: string;
+  /** The lowest role the source admits. Absent from a notice an earlier release saved. */
+  requiredRole?: Role;
 };
 
 type IssueRequesterDirectory = Pick<DirectoryView, "resolve" | "user">;
@@ -115,6 +126,8 @@ interface TrackedIssue {
   pending?: string;
   /** The exact requester sent with the pending delivery, even if a binding changes on retry. */
   pendingRequester?: Principal;
+  /** The pending delivery's dedupe key, for `github.issue_opened`: an edit must not change it. */
+  pendingKey?: string;
   failing?: Failure & { fingerprint: string };
 }
 interface IssueRepoCursor {
@@ -122,6 +135,8 @@ interface IssueRepoCursor {
   since: string | null;
   pages: Record<string, IssuePage>;
   tracked: Record<number, TrackedIssue>;
+  /** When each `github.issue_opened` source was first seen here (ms, GitHub's clock), by key. */
+  openedSince?: Record<string, number>;
 }
 interface CronCursor {
   /** The last due time handled (ms), or when the source was first seen. */
@@ -236,7 +251,18 @@ export function workIntake(deps: WorkIntakeDeps) {
     };
   }
 
-  function matchIssue(source: IssueSource, issue: Issue): { hit?: string; miss?: string } {
+  function matchIssue(
+    source: IssueSource,
+    issue: Issue,
+    tracked: TrackedIssue,
+    openedSince: Record<string, number>,
+  ): { hit?: string; miss?: string } {
+    if (source.type === ISSUE_OPENED) {
+      const since = openedSince[source.key] ?? Number.POSITIVE_INFINITY;
+      return tracked.seq === 0 && Date.parse(issue.createdAt ?? "") > since
+        ? { hit: "issue_opened" }
+        : { miss: "not_newly_opened" };
+    }
     const labels = new Set(issue.labels.map((l) => l.toLowerCase()));
     if (source.labels.some((l) => labels.has(l.toLowerCase()))) return { hit: "label_matched" };
     const assignee = source.assignee?.toLowerCase();
@@ -265,6 +291,7 @@ export function workIntake(deps: WorkIntakeDeps) {
     issue: Issue,
     tracked: TrackedIssue,
     deliveryId: string,
+    openedSince: Record<string, number>,
   ) {
     const externalId = `${repo}#${issue.number}`;
     const candidates = sources.issues.filter((s) => s.repos.includes(repo));
@@ -272,7 +299,7 @@ export function workIntake(deps: WorkIntakeDeps) {
     let reason = "no_source_matched";
     const misses = new Set<string>();
     for (const candidate of candidates) {
-      const { hit, miss } = matchIssue(candidate, issue);
+      const { hit, miss } = matchIssue(candidate, issue, tracked, openedSince);
       if (hit && passes(candidate, issueBindings(candidate, repo, issue))) {
         source = candidate;
         reason = hit;
@@ -309,6 +336,8 @@ export function workIntake(deps: WorkIntakeDeps) {
           number: issue.number,
           url: issue.url,
           reason: why,
+          sourceType: source.type,
+          requiredRole: ROLES[admission.minRank] as Role,
           ...(requester ? { requester } : {}),
           ...(source.id ? { sourceId: source.id } : {}),
         });
@@ -316,18 +345,22 @@ export function workIntake(deps: WorkIntakeDeps) {
         deps.onError(`Could not notify the requester of ${externalId}`);
       }
     };
-    const requester = await findRequester(deps.get, repo, issue, source);
+    const opened = source.type === ISSUE_OPENED;
+    const requester = opened ? issue.author : await findRequester(deps.get, repo, issue, source);
     if (!requester) return reject("requester_unknown");
     if (requester.bot && admission.ignoreBots) {
       await record({ ...base(source), outcome: "ignored", reason: "requester_is_bot" });
       return;
     }
-    if ((await permissionRank(deps.get, repo, requester.login, requester.id)) < admission.minRank)
+    const rank = await permissionRank(deps.get, repo, requester.login, requester.id);
+    if (rank === undefined || rank < admission.minRank)
       return reject("requester_not_admitted", requester.login);
 
-    const dedupeKey = admission.dedupeKey
-      ? render(admission.dedupeKey, issueBindings(source, repo, issue, requester))
-      : `${host}/${externalId}`;
+    const dedupeKey =
+      (opened ? tracked.pendingKey : undefined) ??
+      (admission.dedupeKey
+        ? render(admission.dedupeKey, issueBindings(source, repo, issue, requester))
+        : `${host}/${externalId}`);
     const known = tracked.submitted[dedupeKey];
     const matched = { workflow: source.workflowName };
     if (known) {
@@ -345,12 +378,14 @@ export function workIntake(deps: WorkIntakeDeps) {
       id: requester.login,
       displayName: requester.login,
     };
-    const resumed = tracked.pending === deliveryId;
+    // Retrying with the saved key resumes that delivery, though an edit since gave it a new ID.
+    const resumed = tracked.pending === deliveryId || (opened && tracked.pendingKey !== undefined);
     // Cursors written before directory lookup have only the pending delivery ID.
     const principal =
       (resumed ? tracked.pendingRequester : await issuePrincipal(requester)) ?? fallback;
     tracked.pending = deliveryId;
     tracked.pendingRequester = principal;
+    if (opened) tracked.pendingKey = dedupeKey;
     deps.save();
     const accepted = await submit({
       source: { type: source.type, externalId, url: issue.url, deliveryId },
@@ -388,7 +423,7 @@ export function workIntake(deps: WorkIntakeDeps) {
     if (failing && failing.retryAt > deps.now()) return false;
     const deliveryId = `issue.${hex([host, repo, issue.number, tracked.seq, issue.fingerprint]).slice(0, 40)}`;
     try {
-      await handleIssue(repo, issue, tracked, deliveryId);
+      await handleIssue(repo, issue, tracked, deliveryId, repoCursor.openedSince ?? {});
     } catch (error) {
       const counted = fail(failing, error, `${repo}#${issue.number}`);
       if (!counted) return false;
@@ -401,8 +436,25 @@ export function workIntake(deps: WorkIntakeDeps) {
     tracked.seq++;
     delete tracked.pending;
     delete tracked.pendingRequester;
+    delete tracked.pendingKey;
     delete tracked.failing;
     return true;
+  }
+
+  const openedIn = (repo: string) =>
+    sources.issues.filter((s) => s.type === ISSUE_OPENED && s.repos.includes(repo));
+
+  /**
+   * A new `github.issue_opened` source counts from the first list it sees, by GitHub's clock.
+   * Saved at once: after a crash, a later time would miss the issues opened in between.
+   */
+  function startOpened(repo: string, repoCursor: IssueRepoCursor, response: Response) {
+    for (const { key } of openedIn(repo)) {
+      repoCursor.openedSince ??= {};
+      if (Object.hasOwn(repoCursor.openedSince, key)) continue;
+      repoCursor.openedSince[key] = Date.parse(response.headers.get("date") ?? "") || deps.now();
+      deps.save();
+    }
   }
 
   async function walk(repo: string, repoCursor: IssueRepoCursor) {
@@ -417,6 +469,7 @@ export function workIntake(deps: WorkIntakeDeps) {
       if (Object.hasOwn(pages, path)) throw Error("Circular GitHub pagination");
       const cached: IssuePage | undefined = repoCursor.pages[path];
       const response = await deps.get(path, cached?.etag);
+      startOpened(repo, repoCursor, response);
       const nextLink = response.headers.get("link")?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
       const next = nextLink ?? null;
       let page: IssuePage;
@@ -457,6 +510,15 @@ export function workIntake(deps: WorkIntakeDeps) {
 
   async function scanIssues() {
     const repos = [...new Set(sources.issues.flatMap((s) => s.repos))];
+    // A source taken out of the configuration and added back later counts from then.
+    for (const [repo, { openedSince = {} }] of Object.entries(cursor.issues)) {
+      const current = new Set(openedIn(repo).map((s) => s.key));
+      for (const key of Object.keys(openedSince)) {
+        if (current.has(key)) continue;
+        delete openedSince[key];
+        deps.save();
+      }
+    }
     for (const repo of repos) {
       if (deps.signal.aborted || deps.throttled()) break;
       cursor.issues[repo] ??= { since: null, pages: {}, tracked: {} };

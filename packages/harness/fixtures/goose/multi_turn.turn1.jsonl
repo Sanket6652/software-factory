@@ -1,0 +1,4 @@
+{"type":"message","message":{"id":"msg_1","role":"assistant","created":1797406729,"content":[{"type":"text","text":"first fixtur"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"anthropic","requestedModel":"claude-sonnet-4-6"}}}}
+{"type":"message","message":{"id":"msg_1","role":"assistant","created":1797406729,"content":[{"type":"text","text":"e turn compl"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"anthropic","requestedModel":"claude-sonnet-4-6"}}}}
+{"type":"message","message":{"id":"msg_1","role":"assistant","created":1797406729,"content":[{"type":"text","text":"ete"}],"metadata":{"userVisible":true,"agentVisible":true,"inference":{"provider":"anthropic","requestedModel":"claude-sonnet-4-6"}}}}
+{"type":"complete","total_tokens":1230,"input_tokens":1200,"output_tokens":30,"cache_read_input_tokens":0,"cache_write_input_tokens":0,"cost_usd":0.00405}

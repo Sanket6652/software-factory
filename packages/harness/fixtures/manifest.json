@@ -573,6 +573,108 @@
           }
         }
       ]
+    },
+    {
+      "name": "goose/simple",
+      "harness": "goose",
+      "provenance": "recorded",
+      "source": "stdout of goose 1.63.0, run by this package's driver against a local server with scripted Anthropic Messages replies (2026-12-16).",
+      "harnessVersion": "1.63.0",
+      "sessionId": "factory-r_conformance-implement",
+      "notes": "Streamed text deltas and a complete record with usage and cost.",
+      "turns": [
+        {
+          "prompt": "Respond with the following text: fixture simple ok",
+          "stdout": "goose/simple.jsonl",
+          "expect": {
+            "status": "completed",
+            "result": "fixture simple ok"
+          }
+        }
+      ]
+    },
+    {
+      "name": "goose/tools",
+      "harness": "goose",
+      "provenance": "recorded",
+      "source": "stdout of goose 1.63.0, run by this package's driver against a local server with scripted Anthropic Messages replies (2026-12-16).",
+      "harnessVersion": "1.63.0",
+      "sessionId": "factory-r_conformance-implement",
+      "notes": "Thinking, tree, write, edit and two shell calls (one exits 1).",
+      "turns": [
+        {
+          "prompt": "Add a slugify helper for issue 482 and run the tests.",
+          "stdout": "goose/tools.jsonl",
+          "expect": {
+            "status": "completed",
+            "result": "Added slugify and exported it; one test still fails."
+          }
+        }
+      ]
+    },
+    {
+      "name": "goose/multi_turn",
+      "harness": "goose",
+      "provenance": "recorded",
+      "source": "stdout of goose 1.63.0, run by this package's driver against a local server with scripted Anthropic Messages replies (2026-12-16).",
+      "harnessVersion": "1.63.0",
+      "sessionId": "factory-r_conformance-implement",
+      "notes": "Turn 2 resumes the named session; its complete record carries cumulative totals.",
+      "turns": [
+        {
+          "prompt": "Respond with exactly: first fixture turn complete",
+          "stdout": "goose/multi_turn.turn1.jsonl",
+          "expect": {
+            "status": "completed",
+            "result": "first fixture turn complete"
+          }
+        },
+        {
+          "prompt": "Respond with exactly: second fixture turn complete",
+          "stdout": "goose/multi_turn.turn2.jsonl",
+          "expect": {
+            "status": "completed",
+            "result": "second fixture turn complete"
+          }
+        }
+      ]
+    },
+    {
+      "name": "goose/error",
+      "harness": "goose",
+      "provenance": "recorded",
+      "source": "stdout of goose 1.63.0, run by this package's driver against a local server with scripted Anthropic Messages replies (2026-12-16).",
+      "harnessVersion": "1.63.0",
+      "sessionId": "factory-r_conformance-implement",
+      "notes": "A 401 from the model: an error block, then the terminal error record.",
+      "turns": [
+        {
+          "prompt": "Respond with the following text: fixture simple ok",
+          "stdout": "goose/error.jsonl",
+          "expect": {
+            "status": "failed",
+            "error": "auth_failed"
+          }
+        }
+      ]
+    },
+    {
+      "name": "goose/ask_question",
+      "harness": "goose",
+      "provenance": "from-docs",
+      "source": "Synthetic fixture built from the goose v1.63.0 source (commit b36eb94b2627949b741a07834646bb6b41717061, crates/goose-cli/src/session/mod.rs) and docs https://goose-docs.ai/docs/guides/running-tasks (read 2026-12-16).",
+      "harnessVersion": "1.63.0",
+      "sessionId": "factory-r_conformance-implement",
+      "notes": "The model calls the factory ask tool (goose names MCP tools <server>__<tool>).",
+      "turns": [
+        {
+          "prompt": "Ask which Postgres version to target.",
+          "stdout": "goose/ask_question.jsonl",
+          "expect": {
+            "status": "completed"
+          }
+        }
+      ]
     }
   ]
 }

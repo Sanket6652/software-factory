@@ -15,6 +15,10 @@ export function formatHuman(report: ValidationReport): string {
   for (const p of report.problems) {
     const code = p.keyword === undefined ? p.code : `${p.code}:${p.keyword}`;
     lines.push(`${location(p)}  ${p.severity}  ${p.message}  [${code}]`);
+
+    if (p.hint?.trim()) {
+      lines.push(`  ${p.hint}`);
+    }
   }
   if (report.problems.length > 0) lines.push("");
   const { errors, warnings, files } = report.summary;

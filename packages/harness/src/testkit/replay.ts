@@ -8,6 +8,7 @@ import type { HarnessError, HarnessEvent, HarnessKind } from "../events.ts";
 import { createGeminiMapper } from "../gemini.ts";
 import { createClaudeStreamJsonMapper } from "../mappers/claude.ts";
 import { createCodexExecJsonMapper } from "../mappers/codex.ts";
+import { createGooseMapper, type GooseMapperOptions } from "../mappers/goose.ts";
 import { createOpenCodeJsonMapper } from "../mappers/opencode.ts";
 import { createPiJsonMapper } from "../mappers/pi.ts";
 import { DEFAULT_PERMISSION_POLICY, type PermissionPolicy } from "../permission.ts";
@@ -18,7 +19,11 @@ import {
   type TurnTrackerState,
 } from "../turn.ts";
 
-export function mapperFor(harness: HarnessKind, askTool?: string): ProtocolMapper {
+export function mapperFor(
+  harness: HarnessKind,
+  askTool?: string,
+  goose?: GooseMapperOptions,
+): ProtocolMapper {
   const options = askTool ? { askTool } : {};
   switch (harness) {
     case "claude-code":
@@ -29,6 +34,8 @@ export function mapperFor(harness: HarnessKind, askTool?: string): ProtocolMappe
       return createOpenCodeJsonMapper(options);
     case "gemini":
       return createGeminiMapper();
+    case "goose":
+      return createGooseMapper({ ...options, ...goose });
     case "pi":
       return createPiJsonMapper(options);
     default:
@@ -48,6 +55,8 @@ export interface ReplayOptions {
   /** Interrupt after this many lines (the rest are still fed, as a real stream would). */
   readonly interruptAfter?: number;
   readonly model?: string;
+  /** Goose only: its stream has no session id, and it reports running totals (`prior`). */
+  readonly goose?: GooseMapperOptions;
   readonly priceTable?: PriceTable;
 }
 
@@ -62,7 +71,10 @@ export function replayTurn(options: ReplayOptions): ReplayResult {
   const tracker = createTurnTracker({
     turn: options.turn ?? 1,
     firstSeq: options.firstSeq ?? 1,
-    mapper: mapperFor(options.harness),
+    mapper: mapperFor(options.harness, undefined, {
+      ...(options.resumeSessionId !== undefined ? { sessionId: options.resumeSessionId } : {}),
+      ...options.goose,
+    }),
     permissions: options.permissions ?? DEFAULT_PERMISSION_POLICY,
     ...(options.resumeSessionId !== undefined ? { resumeSessionId: options.resumeSessionId } : {}),
     ...(options.model ? { model: options.model } : {}),

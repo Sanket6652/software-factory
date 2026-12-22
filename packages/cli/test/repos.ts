@@ -74,6 +74,42 @@ export const PIP_REPO: Files = {
   "tests/test_tool.py": "import unittest\n",
 };
 
+/** Plain pip with only pyproject.toml: no requirements file, pytest in an extra. */
+export const PIP_PYPROJECT_REPO: Files = {
+  "pyproject.toml": `[project]
+name = "tool"
+version = "0.1.0"
+dependencies = ["requests"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+`,
+  "tests/test_tool.py": "def test_one():\n    assert 1 == 1\n",
+};
+
+/** A Node repository with a Python service beside it: Node is used, Python is "also found". */
+export const MIXED_REPO: Files = {
+  "package.json": JSON.stringify({ name: "web", scripts: { test: "vitest run" } }),
+  "package-lock.json": "{}\n",
+  "requirements.txt": "pytest==8.3.3\n",
+};
+
+/** npm with no dependencies: its test passes with no node_modules, so with no image too. */
+export const NPM_NO_DEPS_REPO: Files = {
+  "package.json": JSON.stringify({ name: "tiny", scripts: { test: "true" } }),
+  "package-lock.json": "{}\n",
+};
+
+/** Bun with no dependencies, like NPM_NO_DEPS_REPO. */
+export const BUN_NO_DEPS_REPO: Files = {
+  "package.json": JSON.stringify({
+    name: "tiny",
+    packageManager: "bun@1.4.5",
+    scripts: { test: "true" },
+  }),
+  "bun.lock": "{}\n",
+};
+
 /** A Go module with golangci-lint configured. */
 export const GO_REPO: Files = {
   "go.mod": "module example.com/svc\n\ngo 1.24\n",

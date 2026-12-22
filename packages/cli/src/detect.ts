@@ -37,6 +37,8 @@ export interface Stack {
   evidence: string[];
   /** Other stacks found at the top of the repository, which were not used. */
   alsoFound: StackKind[];
+  /** The lockfile found at the top: bun.lock, bun.lockb, package-lock.json, go.sum and so on. */
+  lockfile?: string;
 }
 
 const isFile = (path: string) => {
@@ -126,6 +128,14 @@ function detectNode(dir: string, evidence: string[]): Omit<Stack, "devcontainer"
   const build = script(["build"]);
   if (build) commands.build = run(build);
 
+  const lockfile = [
+    "bun.lock",
+    "bun.lockb",
+    "pnpm-lock.yaml",
+    "yarn.lock",
+    "package-lock.json",
+    "npm-shrinkwrap.json",
+  ].find((file) => existsSync(join(dir, file)));
   const hasBunLockfile = existsSync(join(dir, "bun.lock")) || existsSync(join(dir, "bun.lockb"));
   const hasPnpmLockfile = existsSync(join(dir, "pnpm-lock.yaml"));
   const hasYarnLockfile = existsSync(join(dir, "yarn.lock"));
@@ -159,7 +169,14 @@ function detectNode(dir: string, evidence: string[]): Omit<Stack, "devcontainer"
     "vitest" in deps ||
     "jest" in deps ||
     pm === "bun";
-  return { kind: "node", packageManager: pm, commands, failToPass, evidence };
+  return {
+    kind: "node",
+    packageManager: pm,
+    commands,
+    failToPass,
+    evidence,
+    ...(lockfile && { lockfile }),
+  };
 }
 
 function detectPython(dir: string, evidence: string[]): Omit<Stack, "devcontainer" | "alsoFound"> {
@@ -217,14 +234,17 @@ function detectPython(dir: string, evidence: string[]): Omit<Stack, "devcontaine
     commands.typecheck = tool("pyright");
     evidence.push("pyright is configured");
   }
-  const installs: Record<string, string> = {
+  // Plain pip needs a requirements file: `pip install -e .` (or `.`) in the image would make the
+  // tests import that stale copy of the package instead of the checkout under test.
+  const installs: Record<string, string | undefined> = {
     uv: "uv sync --frozen",
     poetry: "poetry install --no-interaction",
     pdm: "pdm install --frozen-lockfile",
     pipenv: "pipenv install --dev --deploy",
-    pip: has("requirements.txt") ? "pip install -r requirements.txt" : "pip install -e .",
+    pip: has("requirements.txt") ? "pip install -r requirements.txt" : undefined,
   };
-  commands.install = installs[pm] as string;
+  const install = installs[pm];
+  if (install) commands.install = install;
   return { kind: "python", packageManager: pm, commands, failToPass: pytest, evidence };
 }
 
@@ -246,6 +266,7 @@ function detectGo(dir: string, evidence: string[]): Omit<Stack, "devcontainer" |
     },
     failToPass: true,
     evidence,
+    ...(existsSync(join(dir, "go.sum")) && { lockfile: "go.sum" }),
   };
 }
 

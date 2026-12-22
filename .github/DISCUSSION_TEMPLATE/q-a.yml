@@ -1,0 +1,32 @@
+title: "[Q&A] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ask for setup help here. For bugs, please open an issue instead;
+        for security vulnerabilities, report privately via
+        https://github.com/agentrail-co/software-factory/security/advisories/new
+        (see SECURITY.md) instead of posting here.
+  - type: textarea
+    id: question
+    attributes:
+      label: What are you trying to do?
+      description: Your goal, and where you got stuck.
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What have you tried?
+      description: Commands, configuration (redacted), and the output you saw.
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, architecture, Bun version, Node version, and Software Factory version or commit SHA.
+      placeholder: "macOS 15 arm64, Bun 1.4.5, Node 24, v0.2.1"
+    validations:
+      required: true

@@ -1,0 +1,8 @@
+{
+  "kind": "Factory",
+  "why": "The role none as the default for every source.",
+  "error": {
+    "pointer": "/spec/intake/admission/requester_roles/0",
+    "keyword": "enum"
+  }
+}
