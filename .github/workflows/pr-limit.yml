@@ -1,0 +1,90 @@
+# Enforces CONTRIBUTING.md rule 5: an outside contributor keeps at most
+# MAX_OPEN pull requests open. A PR over the limit is closed and labeled as
+# queued; when one of the author's PRs is merged or closed, the oldest queued
+# PR is reopened. Owners, members, collaborators and bots are not limited.
+# A maintainer exempts a PR (an approved stacked series) by adding the
+# keep-open label and reopening it, and drops a PR from the queue by removing
+# the queue label.
+name: PR limit
+
+on:
+  # Safe for fork PRs here: no PR code is checked out or run, and PR data
+  # reaches the scripts only through env, never through ${{ }} in a script.
+  pull_request_target:
+    types: [opened, reopened, closed]
+
+permissions:
+  pull-requests: write
+  issues: write # creating the label and commenting go through the issues API
+
+# One run per author at a time, so two PRs closing together can't both
+# reopen into the same free slot.
+concurrency:
+  group: pr-limit-${{ github.event.pull_request.user.login }}
+  cancel-in-progress: false
+
+env:
+  GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  GH_REPO: ${{ github.repository }}
+  PR: ${{ github.event.pull_request.number }}
+  AUTHOR: ${{ github.event.pull_request.user.login }}
+  ACTION: ${{ github.event.action }}
+  QUEUE: pr-limit-queued # marks PRs waiting for a free slot
+  MAX_OPEN: "2"
+  POLICY: https://github.com/${{ github.repository }}/blob/main/CONTRIBUTING.md
+
+jobs:
+  # Closes a PR that goes over the limit and puts it in the queue.
+  limit:
+    name: Enforce open PR limit
+    if: >-
+      github.event.action != 'closed' &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association) &&
+      !contains(github.event.pull_request.labels.*.name, 'keep-open')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Close and queue the PR if over the limit
+        run: |
+          gh label create "$QUEUE" --force --description "Waiting for a free PR slot"
+
+          # New PR: count older ones only. Reopened PR: count all others.
+          if [ "$ACTION" = "opened" ]; then op="<"; else op="!="; fi
+          count=$(gh pr list --author "$AUTHOR" --state open --limit 100 \
+            --json number --jq "[.[] | select(.number $op $PR)] | length")
+          if [ "$count" -lt "$MAX_OPEN" ]; then
+            gh pr edit "$PR" --remove-label "$QUEUE"
+            exit 0
+          fi
+
+          gh pr edit "$PR" --add-label "$QUEUE"
+          gh pr comment "$PR" --body "Hey @$AUTHOR, thanks for the PR! 🙏 Our [contribution policy]($POLICY) allows $MAX_OPEN open PRs at a time, so this one is queued. It will be reopened automatically when one of your open PRs is merged or closed."
+          gh pr close "$PR"
+
+  # After a PR is merged or closed, reopens the author's oldest queued PRs.
+  reopen:
+    name: Reopen queued PRs
+    if: >-
+      github.event.action == 'closed' &&
+      github.event.pull_request.user.type != 'Bot' &&
+      !contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Reopen the oldest queued PRs that fit
+        run: |
+          open=$(gh pr list --author "$AUTHOR" --state open --limit 100 --json number --jq length)
+          free=$((MAX_OPEN - open))
+
+          # Oldest first (PR3 before PR4).
+          for n in $(gh pr list --author "$AUTHOR" --state closed --label "$QUEUE" --limit 100 \
+            --json number --jq 'sort_by(.number) | .[].number'); do
+            [ "$free" -gt 0 ] || break
+            # Reopening fails if the branch was deleted or force-pushed: try the next one.
+            if gh pr reopen "$n"; then
+              gh pr edit "$n" --remove-label "$QUEUE"
+              gh pr comment "$n" --body "A slot is free now, so this PR has been reopened."
+              free=$((free - 1))
+            fi
+          done

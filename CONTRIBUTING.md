@@ -16,7 +16,7 @@ To keep review bandwidth focused and avoid merge conflicts in active areas of th
    - Small, clear documentation typo or broken-link fixes.
    - High-impact crashes, regressions, or data-loss bugs with a concrete, real-world reproduction on `main` (please still report security vulnerabilities privately via [SECURITY.md](SECURITY.md), not as public PRs).
 4. **No drive-by audit bursts or speculative micro-PRs.** Automated/AI-generated sweeps of theoretical edge cases, unrequested refactors, or micro-optimizations without demonstrated user impact create merge conflicts for everyone and will be closed without review.
-5. **Limit concurrent open PRs.** Please keep at most **2 open pull requests** at a time unless a maintainer has approved a stacked series, and batch closely related fixes in the same package into a single PR once the issue is accepted.
+5. **Limit concurrent open PRs.** Please keep at most **2 open pull requests** at a time unless a maintainer has approved a stacked series, and batch closely related fixes in the same package into a single PR once the issue is accepted. A bot closes extra PRs and reopens them, oldest first, as your open PRs are merged or closed.
 6. **Keep branches current.** Rebase onto `main` before requesting review; PRs with merge conflicts will not be reviewed until resolved.
 
 Pull requests that do not follow these guidelines—including unlinked PRs, PRs linked only to untriaged self-filed issues, or out-of-scope changes—may be blocked or closed with a link back to this policy.

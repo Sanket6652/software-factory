@@ -255,6 +255,10 @@ bash scripts/ci/vuln-scan.sh go go/cel-wasm js wasm
 bash scripts/ci/vuln-scan.sh osv     # findings are written to ./vuln-report.md
 ```
 
+## Open PR limit
+
+The [PR limit workflow](../.github/workflows/pr-limit.yml) enforces rule 5 of [CONTRIBUTING.md](../CONTRIBUTING.md): an outside contributor keeps at most two pull requests open. A PR over the limit is closed, labeled `pr-limit-queued` and gets a comment. When one of the author's PRs is merged or closed, their oldest queued PR is reopened. Owners, members, collaborators and bots are not limited. To exempt a PR (an approved stacked series), add the `keep-open` label and reopen it. To drop a PR from the queue, remove `pr-limit-queued`. The workflow runs on `pull_request_target` and never checks out or runs PR code.
+
 ## Licenses
 
 `license:check` reads the `license` field of every package under `node_modules`, including nested copies. It allows MIT, Apache-2.0, BSD-2/3-Clause, ISC, 0BSD, MIT-0, CC0-1.0, Unlicense, BlueOak-1.0.0, Python-2.0 and MPL-2.0. An `OR` expression passes if any side is allowed, and an `AND` only if both are. Three kinds of result fail:
