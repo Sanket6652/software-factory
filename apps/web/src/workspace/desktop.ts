@@ -1,7 +1,7 @@
 /**
  * `window.agentrailDesktop`: what the desktop app gives its own pages. The same shape as
  * `AgentrailDesktop` in apps/mac/src/bridge.ts, which web code can't import; keep them equal.
- * In a browser it is absent, and so are terminals.
+ * In a browser it is absent; browser-host.ts can still read from the daemon there.
  */
 import type {
   DaemonSessionMode,
@@ -39,7 +39,8 @@ export type DaemonCall =
   | { op: "worktrees.list"; repoRoot: string }
   | { op: "worktrees.status"; path: string }
   | { op: "worktrees.create"; request: WorktreeCreateRequest }
-  | { op: "worktrees.remove"; path: string };
+  | { op: "worktrees.remove"; path: string }
+  | { op: "vault.search"; q: string; harness?: string; repo?: string; cursor?: string };
 export type DaemonReply =
   | { ok: true; value: unknown }
   | { ok: false; error: string; status?: number };

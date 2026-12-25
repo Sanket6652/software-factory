@@ -1,7 +1,8 @@
 /**
  * `/workspace`: worktrees and runs on the left, split panes of terminals, conversations and diffs
- * on the right. In the desktop app it works on this computer through the workspace daemon; in a
- * browser it shows the factory's runs only.
+ * on the right. In the desktop app it works on this computer through the workspace daemon. In a
+ * browser it shows the factory's runs, and with `factory up --workspace-daemon` this computer's
+ * worktrees, sessions and transcripts, to look at.
  */
 import {
   type ContextSearchHit,
@@ -65,10 +66,10 @@ import {
   type SkillEntry,
   SkillsHooksStudio,
 } from "../vault/index.ts";
+import { findBrowserHost } from "./browser-host.ts";
 import { CodeDiffPane, ComparePane } from "./CodeDiffPane.tsx";
 import {
   type AgentrailDesktop,
-  type DaemonCall,
   type DesktopState,
   desktopBridge,
   type LaunchProfile,
@@ -191,6 +192,19 @@ function Workspace({
   const narrow = useNarrow();
   const windowId = state?.windowId ?? "browser";
   const localDesktop = state?.mode !== "remote" && state?.mode !== "hosted" ? desktop : undefined;
+  const [browser, setBrowser] = useState<WorkspaceHost>();
+  const plain = !desktop && client.source !== "fixtures";
+  useEffect(() => {
+    if (!plain) return;
+    let gone = false;
+    void findBrowserHost().then((found) => {
+      if (!gone) setBrowser(found);
+    });
+    return () => {
+      gone = true;
+    };
+  }, [plain]);
+  /** What can act on this computer. A browser's daemon can only be read, so it isn't one. */
   const host = useMemo<WorkspaceHost | undefined>(
     () =>
       client.source === "fixtures"
@@ -200,7 +214,9 @@ function Workspace({
           : undefined,
     [client.source, localDesktop],
   );
-  const data = useWorkspace(host);
+  const readable = host ?? (plain ? browser : undefined);
+  const readOnly = readable?.kind === "browser";
+  const data = useWorkspace(readable);
   const runs = useRuns();
   const [layout, setLayout] = useState(() => startingLayout(state));
   const [drafts, setDrafts] = useState<Record<string, DiffAnnotationDraft[]>>({});
@@ -428,14 +444,18 @@ function Workspace({
           bare
           title={
             !host
-              ? "This session is on a computer"
+              ? readOnly
+                ? "Terminals can't be opened in a browser"
+                : "This session is on a computer"
               : data.sessions
                 ? "Session not found"
                 : "Connecting…"
           }
           text={
             !host
-              ? "Open it in the AgentRail desktop app on that computer."
+              ? readOnly
+                ? "Open it in the AgentRail desktop app. Once it ends, the Session Vault can search what it printed."
+                : "Open it in the AgentRail desktop app on that computer."
               : (data.problem ?? (data.sessions ? "It ended, or was started elsewhere." : ""))
           }
         />
@@ -461,7 +481,7 @@ function Workspace({
               run={detail}
               drafts={drafts[detail.id] ?? []}
               onDrafts={(next) => setDrafts((all) => ({ ...all, [detail.id]: next }))}
-              session={sessions.find((s) => s.runId === detail.id)}
+              session={host && sessions.find((s) => s.runId === detail.id)}
               {...(host ? { host } : {})}
               {...(file?.runId === detail.id ? { selectedPath: file.path } : {})}
             />
@@ -476,6 +496,7 @@ function Workspace({
       groups={groups}
       selected={selected}
       onOpenRun={(r, view) => open(view === "chat" ? chatTab(r) : diffTab(r))}
+      {...(readOnly ? { daemon: data.listed && !data.problem ? "ready" : "waiting" } : {})}
       {...(local ? { local } : {})}
     />
   );
@@ -504,7 +525,7 @@ function Workspace({
       <PreviewTool
         client={client}
         {...(shownRun ? { run: shownRun } : {})}
-        target={designTarget(content, { sessions, runs: runs.data ?? [] })}
+        target={designTarget(content, { sessions: host ? sessions : [], runs: runs.data ?? [] })}
         {...(host ? { host } : {})}
         onRun={openRun}
         onClose={close}
@@ -523,7 +544,7 @@ function Workspace({
     ) : tool === "vault" ? (
       <VaultTool
         client={client}
-        {...(host ? { host } : {})}
+        {...(readable ? { host: readable } : {})}
         runs={runs.data ?? []}
         sessions={sessions}
         asks={vaultAsks}
@@ -579,6 +600,16 @@ function Workspace({
           <Badge tone="warning" title="These sessions and worktrees are made up. Nothing runs.">
             Demo
           </Badge>
+        )}
+        {readOnly && (
+          <Badge tone="neutral" title="The workspace daemon's terminals and worktrees, to look at.">
+            Read-only
+          </Badge>
+        )}
+        {readOnly && data.problem && (
+          <span className="ws-bar__problem" role="status">
+            {data.problem}
+          </span>
         )}
         {host?.kind === "desktop" && data.problem && (
           <span className="ws-bar__problem" role="status">
@@ -1496,9 +1527,8 @@ export async function searchTranscripts(
   host: WorkspaceHost,
   q: string,
 ): Promise<{ ok: true; value: SessionVaultHit[] } | { ok: false; error: string }> {
-  // The desktop app's bridge takes this call; desktop.ts doesn't list it yet
   const reply = await host.daemon
-    .call({ op: "vault.search", q } as unknown as DaemonCall)
+    .call({ op: "vault.search", q })
     .catch(() => ({ ok: false as const, error: "The desktop app did not answer" }));
   if (!reply.ok) return reply;
   const hits = (reply.value as { hits?: unknown } | undefined)?.hits;
@@ -1548,7 +1578,7 @@ function VaultTool({
     let gone = false;
     const timer = setTimeout(async () => {
       const [transcripts, context] = await Promise.all([
-        q && host?.kind === "desktop" ? searchTranscripts(host, q) : undefined,
+        q && host && host.kind !== "demo" ? searchTranscripts(host, q) : undefined,
         // Context records belong to a team
         client.viewer().mode === "team"
           ? client.searchContext({ limit: 50, ...(q ? { q } : {}) })

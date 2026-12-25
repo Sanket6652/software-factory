@@ -80,6 +80,11 @@ export interface UpArgs {
    * `7400-7449`, the default. Loopback for a solo factory's own agents.
    */
   previewPorts?: string;
+  /**
+   * Let the owner's browser read from a running `factory daemon` (`--workspace-daemon`), found
+   * through its state directory (default: the daemon's own default).
+   */
+  workspaceDaemon?: { stateDir?: string };
 }
 
 /** The default `--preview-ports` (ADR-0020). */
@@ -248,6 +253,12 @@ export function parseUpArgs(argv: readonly string[]): UpParsed {
         args.webDir = v;
         break;
       }
+      case "--workspace-daemon":
+        // The directory is optional, so only `=` can give it.
+        if (inline?.trim() === "")
+          return { ok: false, message: "--workspace-daemon= needs a directory" };
+        args.workspaceDaemon = inline === undefined ? {} : { stateDir: inline };
+        break;
       case "--serve-workers":
         if (inline !== undefined) return { ok: false, message: "--serve-workers takes no value" };
         args.serveWorkers = true;
@@ -349,6 +360,11 @@ export function parseUpArgs(argv: readonly string[]): UpParsed {
     return { ok: false, message: "--preview-ports requires --agents" };
   if (args.hooksPort !== undefined && args.hooksPort !== 0 && args.hooksPort === args.port)
     return { ok: false, message: "--hooks-port must differ from --port" };
+  if (args.workspaceDaemon && (args.demo || args.serveWorkers))
+    return {
+      ok: false,
+      message: `--workspace-daemon is for one person's own factory and cannot be combined with ${args.demo ? "--demo" : "--serve-workers"}`,
+    };
   if (args.demo && args.verify) return { ok: false, message: "Choose --demo or --verify" };
   if (args.demo && args.agents) return { ok: false, message: "Choose --demo or --agents" };
   if (
@@ -434,7 +450,7 @@ export function parseUpArgs(argv: readonly string[]): UpParsed {
 }
 
 export const UP_USAGE_LINE =
-  "factory up [--port <n>] [--state-dir <dir>] [--web-dir <dir>] [--ready-json] [--parent-pid <pid>] [--demo | [--verify] [--agents [--local] [--max-agents <n>] [--owner <login>] [--owner-github-id <id>] [--prices <file>] [--hooks-port <n>] [--preview-ports <from-to>] [--dev-unsafe-local-sandbox] [--serve-workers [--node <id>] [--sync-socket <path>] [--tailnet-socket <path> [--sync-port <n>] [--data-plane-port <n>] [--web-port <n>]] [--https-port <n> --tls-cert <file> --tls-key <file> [--https-host <addr>] [--https-origin <url>]]]] [--repo owner/name]... [--app slug | --github-token | --forge gitlab|forgejo [--forge-url <url>]]]";
+  "factory up [--port <n>] [--state-dir <dir>] [--web-dir <dir>] [--workspace-daemon[=<dir>]] [--ready-json] [--parent-pid <pid>] [--demo | [--verify] [--agents [--local] [--max-agents <n>] [--owner <login>] [--owner-github-id <id>] [--prices <file>] [--hooks-port <n>] [--preview-ports <from-to>] [--dev-unsafe-local-sandbox] [--serve-workers [--node <id>] [--sync-socket <path>] [--tailnet-socket <path> [--sync-port <n>] [--data-plane-port <n>] [--web-port <n>]] [--https-port <n> --tls-cert <file> --tls-key <file> [--https-host <addr>] [--https-origin <url>]]]] [--repo owner/name]... [--app slug | --github-token | --forge gitlab|forgejo [--forge-url <url>]]]";
 
 export function forgeModeError(args: UpArgs): string | undefined {
   if (args.forgeUrl && !args.forge) return "--forge-url requires --forge";
@@ -466,6 +482,10 @@ up options:
   --state-dir <dir>  Where the event store lives (default: .factory-local/ next to the
                      nearest .factory/ at or above the current directory, else in it).
   --web-dir <dir>    The built web app (default: the installed web app or apps/web/dist).
+  --workspace-daemon[=<dir>]
+                     Show the terminals, worktrees and transcripts of a running factory daemon in
+                     the web app's Workspace, read-only. The browser signs in with factory login.
+                     <dir> is the daemon's --state-dir (default ~/.agentrail/daemon).
   --verify           Poll pull requests. --repo owner/name is repeatable; --app selects a stored App.
   --agents           Run agent work: labelled issues, schedules and the New work item form become
                      runs of the factory's workflows (dev.issue-to-pr). Starts the workflow engine,

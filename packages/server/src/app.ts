@@ -90,6 +90,7 @@ import {
   type TeamOptions,
   viewerRights,
 } from "./team.ts";
+import { type WorkspaceDaemonOptions, workspaceRoutes } from "./workspace-routes.ts";
 
 export { parseAction } from "./requests.ts";
 
@@ -177,6 +178,11 @@ export interface AppOptions {
   benchmarks?: BenchmarkRoutesOptions;
   /** Worktree resource manager, CoW shared caches & repo quick commands. */
   resources?: ResourceRoutesOptions;
+  /**
+   * Read-only access to this computer's workspace daemon for the owner's browser, and `factory
+   * login` for it. Off once there is a team directory, and behind an outer host, where others may sign in.
+   */
+  workspaceDaemon?: WorkspaceDaemonOptions;
 }
 
 /** Where the Slack link page is (P2-31): `<web app>/link`. */
@@ -489,12 +495,12 @@ export function createApp(options: AppOptions) {
       }
       if (directoryPost && !teamMode) return error(c, 404, "no team directory");
       if (c.req.path === TEAM_API_ROUTES.loginCode && c.req.method === "POST") {
-        if (!teamMode) return error(c, 404, "no team directory");
+        if (!teamMode) return options.workspaceDaemon ? next() : error(c, 404, "no team directory");
         if (listener !== "owner_socket") return denied(c, "role_required");
         return c.json(sessions.issue(options.port()));
       }
       if (c.req.path === TEAM_API_ROUTES.login && c.req.method === "GET") {
-        if (!teamMode) return error(c, 404, "no team directory");
+        if (!teamMode) return options.workspaceDaemon ? next() : error(c, 404, "no team directory");
         c.header("cache-control", "no-store");
         // ADR-0015: a `factory login` session is for a browser on this host. Over the tailnet
         // WhoIs is the only proof, so the code isn't even looked at there.
@@ -1292,6 +1298,9 @@ export function createApp(options: AppOptions) {
     jsonBody,
     replica: Boolean(team?.replica),
   });
+
+  if (options.workspaceDaemon && !team?.replica && !options.readRights)
+    workspaceRoutes(app, options.workspaceDaemon, { error, port: options.port });
 
   if (options.link) {
     const link = options.link;

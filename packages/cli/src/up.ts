@@ -49,6 +49,7 @@ import { readForgeDirectoryBinding } from "./up-forge.ts";
 import { findFactoryNet } from "./up-git-proxy.ts";
 import { planServeWorkers, type ServeWorkersPlan, showAddress } from "./up-serve-workers.ts";
 import { prepareVerify, type VerifyRuntime } from "./up-verify.ts";
+import { defaultDaemonStateDir, readEndpoint } from "./workspace-daemon.ts";
 
 export interface UpRuntime {
   /** Trusted scope, directory, policy and forge adapters for the coordinator store. */
@@ -420,6 +421,9 @@ export async function startUp(
         };
       }
       const changeGroups = !args.demo && rt.changeGroups;
+      const daemonDir =
+        args.workspaceDaemon &&
+        resolve(rt.cwd, args.workspaceDaemon.stateDir ?? defaultDaemonStateDir());
       server = await startServer({
         ...(changeGroups && {
           changeGroups: {
@@ -450,7 +454,10 @@ export async function startUp(
         ...(demo && { demo }),
         // A team's coordinator: the owner's socket, and the directory, its changes and the nodes.
         ...(agents?.team && { team: agents.team }),
-        ...((agents?.team || changeGroups) && { ownerSocket: ownerSocketPath(dirname(storePath)) }),
+        ...((agents?.team || changeGroups || daemonDir) && {
+          ownerSocket: ownerSocketPath(dirname(storePath)),
+        }),
+        ...(daemonDir && { workspaceDaemon: { connection: () => readEndpoint(daemonDir) } }),
         ...(isDir(join(dirname(defaultStateDir(rt.cwd)), ".factory"))
           ? {
               configStudio: {
@@ -597,6 +604,9 @@ export async function up(args: UpArgs, rt: UpRuntime): Promise<number> {
   const workersText = s.agents?.serving
     ? `coordinator ${s.agents.serving.identity.coordinator}, serving ${s.agents.serving.addresses.map(showAddress).join(" and ")}; agents run only on workers: factory worker --coordinator ${showAddress(s.agents.serving.addresses[0] as Parameters<typeof showAddress>[0])} --pool <name>`
     : undefined;
+  const workspaceText = args.workspaceDaemon
+    ? `terminals and worktrees of factory daemon, read-only; sign in with factory login${args.stateDir ? ` --state-dir ${args.stateDir}` : ""}`
+    : undefined;
   const webText =
     s.webDir ??
     "not built. Run `bun run web:build` in the repository (or pass --web-dir); the API works without it.";
@@ -611,6 +621,7 @@ export async function up(args: UpArgs, rt: UpRuntime): Promise<number> {
           ...(agentsText ? { agents: agentsText } : {}),
           ...(hooksText ? { hooks: hooksText } : {}),
           ...(workersText ? { workers: workersText } : {}),
+          ...(workspaceText ? { daemon: workspaceText } : {}),
           webApp: webText,
           webMissing: !s.webDir,
         },
@@ -624,6 +635,7 @@ export async function up(args: UpArgs, rt: UpRuntime): Promise<number> {
       ...(agentsText ? [`  agents:  ${agentsText}`] : []),
       ...(hooksText ? [`  hooks:   ${hooksText}`] : []),
       ...(workersText ? [`  workers: ${workersText}`] : []),
+      ...(workspaceText ? [`  daemon:  ${workspaceText}`] : []),
       `  web app: ${webText}`,
       "Press Ctrl+C to stop.",
     ];

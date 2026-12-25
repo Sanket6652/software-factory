@@ -93,7 +93,7 @@ export async function loginCommand(args: LoginArgs, rt: LoginRuntime): Promise<n
   let message: string | undefined;
   if (status === 404)
     message =
-      "This factory up has no login route: it is in solo mode, where the web UI needs no login (open it directly), or it predates factory login.";
+      "This factory up has no login route: it is in solo mode, where the web UI needs no login (open it directly) unless factory up runs with --workspace-daemon, or it predates factory login.";
   else if (status === 401 || status === 403 || status === 503)
     message = describeAccessError(body, WHAT, FIXED);
   rt.err(`factory login: ${message ?? describeOtherStatus(status, body, WHAT, FIXED)}\n`);

@@ -42,8 +42,13 @@ export function useWorkspace(host: WorkspaceHost | undefined) {
   const [sessions, setSessions] = useState<DaemonPtySessionView[]>();
   const [problem, setProblem] = useState<string>();
   const [repos, setRepos] = useState<RepoView[]>([]);
+  /** The browser's daemon has said which repositories it has. */
+  const [listed, setListed] = useState(false);
   const [worktrees, setWorktrees] = useState<ReadonlyMap<string, readonly Worktree[]>>(new Map());
   const [statuses, setStatuses] = useState<ReadonlyMap<string, WorktreeGitStatusView>>(new Map());
+
+  const browser = host?.kind === "browser";
+  const answering = browser && sessions !== undefined && problem === undefined;
 
   const reloadSessions = usePoll(async () => {
     if (!host) return;
@@ -63,6 +68,7 @@ export function useWorkspace(host: WorkspaceHost | undefined) {
       if (result.ok) lists.set(root, result.value);
     }
     setWorktrees(lists);
+    setListed(answering);
     const found = new Map<string, WorktreeGitStatusView>();
     for (const list of lists.values()) {
       const answers = await Promise.all(
@@ -75,5 +81,15 @@ export function useWorkspace(host: WorkspaceHost | undefined) {
     setStatuses(found);
   }, WORKTREES_MS);
 
-  return { sessions, problem, repos, worktrees, statuses, reloadSessions, reloadWorktrees };
+  // A browser finds its host after the first polls, and may sign in or see the daemon start later:
+  // don't leave its worktrees to the slow poll.
+  useEffect(() => {
+    if (browser) reloadSessions();
+  }, [browser, reloadSessions]);
+  useEffect(() => {
+    setListed(false);
+    if (answering) reloadWorktrees();
+  }, [answering, reloadWorktrees]);
+
+  return { sessions, problem, repos, listed, worktrees, statuses, reloadSessions, reloadWorktrees };
 }

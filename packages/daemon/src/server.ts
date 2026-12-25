@@ -382,6 +382,16 @@ export function createDaemonServer(options: DaemonServerOptions): DaemonServer {
             uptimeMs: now() - startedAt,
           }),
         };
+      case "repos":
+        return {
+          GET: () => {
+            const grants = new Map<string, RepoGrant>();
+            // The first one counts, as in `grantFor`.
+            for (const { root, directLocal } of options.repos())
+              if (!grants.has(root)) grants.set(root, { root, directLocal });
+            return { repos: [...grants.values()] };
+          },
+        };
       case "sessions":
         return {
           GET: () => ({ sessions: pty.list() }),

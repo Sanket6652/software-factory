@@ -172,6 +172,30 @@ describe("daemon server: who may call it", () => {
   });
 });
 
+describe("daemon server: repositories", () => {
+  it("lists the ones the user added, once each, as they are now", async () => {
+    let grants = [
+      { root: "/src/a", directLocal: true },
+      { root: "/src/a", directLocal: false },
+      { root: "/src/b", directLocal: false },
+    ];
+    const { call } = await setup({ repos: () => grants });
+    expect(await call("GET", "/repos")).toEqual({
+      status: 200,
+      body: {
+        repos: [
+          { root: "/src/a", directLocal: true },
+          { root: "/src/b", directLocal: false },
+        ],
+      },
+    });
+    grants = [];
+    expect((await call("GET", "/repos")).body).toEqual({ repos: [] });
+    expect((await call("POST", "/repos", {})).status).toBe(405);
+    expect((await call("GET", "/repos", undefined, { authorization: "" })).status).toBe(401);
+  });
+});
+
 describe("daemon server: sessions", () => {
   it("starts sessions only where the user allowed it", async () => {
     const other = temps.make();

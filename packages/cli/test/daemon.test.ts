@@ -201,6 +201,8 @@ describe("the running daemon", () => {
       activeSessions: 0,
     });
     expect((await request(ready.url, "health", createDaemonToken())).status).toBe(401);
+    // The token is the caller's, so it isn't written anywhere
+    expect(existsSync(join(dir, "state", "endpoint.json"))).toBe(false);
 
     const { code, stdout, stderr } = await child.stop("SIGTERM");
     expect({ code, stderr }).toEqual({ code: 0, stderr: "" });
@@ -248,10 +250,17 @@ describe("the running daemon", () => {
     const token = readFileSync(path, "utf8").trim();
     expect(statSync(path).mode & 0o777).toBe(0o600);
     expect((await request(url, "health", token)).status).toBe(200);
+    // Where `factory up --workspace-daemon` finds it
+    const endpoint = join(dir, "state", "endpoint.json");
+    for (let i = 0; i < 100 && !existsSync(endpoint); i++)
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(JSON.parse(readFileSync(endpoint, "utf8"))).toEqual({ url, token });
+    expect(statSync(endpoint).mode & 0o777).toBe(0o600);
     const { code, stdout, stderr } = await child.stop("SIGTERM");
     expect(code).toBe(0);
     expect(stdout + stderr).not.toContain(token);
     expect(existsSync(path)).toBe(false);
+    expect(existsSync(endpoint)).toBe(false);
   }, 30_000);
 
   it("explains a bad token, a missing repository and a port in use", async () => {

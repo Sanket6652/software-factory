@@ -111,8 +111,7 @@ export function denied(c: Context, code: AccessError["code"], action?: AccessAct
   return c.json(body, status);
 }
 
-const sessionName = "factory_owner";
-export function loginSessions(clock?: () => number) {
+export function loginSessions(clock?: () => number, sessionName = "factory_owner") {
   const wallTime = clock ?? Date.now;
   const elapsed = clock ?? (() => performance.now());
   // Only the local owner can allocate a code. Keep expiring sessions off disk.

@@ -238,6 +238,7 @@ export interface UpBannerInfo {
   agents?: string;
   hooks?: string;
   workers?: string;
+  daemon?: string;
   webApp: string;
   webMissing?: boolean;
 }
@@ -262,6 +263,7 @@ export function renderUpCard(info: UpBannerInfo, options: BrandEnv = {}): string
   if (info.agents) lines.push(row("agents", `${s.white}${info.agents}${s.reset}`));
   if (info.hooks) lines.push(row("hooks", `${s.white}${info.hooks}${s.reset}`));
   if (info.workers) lines.push(row("workers", `${s.white}${info.workers}${s.reset}`));
+  if (info.daemon) lines.push(row("daemon", `${s.white}${info.daemon}${s.reset}`));
   lines.push(
     row(
       "web app",

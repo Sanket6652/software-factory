@@ -24,6 +24,7 @@ import {
   type RepoGrant,
 } from "@agentrail/daemon";
 import type { DaemonArgs } from "./daemon-args.ts";
+import { defaultDaemonStateDir, writeEndpoint } from "./workspace-daemon.ts";
 
 export interface DaemonRuntime {
   cwd: string;
@@ -151,9 +152,7 @@ export async function daemon(args: DaemonArgs, rt: DaemonRuntime): Promise<numbe
     ? reposFrom(resolve(rt.cwd, args.reposFile), args.allowDirectLocal, rt.err)
     : () => [];
 
-  const stateDir = args.stateDir
-    ? resolve(rt.cwd, args.stateDir)
-    : join(homedir(), ".agentrail", "daemon");
+  const stateDir = args.stateDir ? resolve(rt.cwd, args.stateDir) : defaultDaemonStateDir();
   let token: string;
   let tokenFile: string | undefined;
   if (args.tokenStdin) {
@@ -170,6 +169,7 @@ export async function daemon(args: DaemonArgs, rt: DaemonRuntime): Promise<numbe
   let pty: ReturnType<typeof createPtyManager> | undefined;
   let server: ReturnType<typeof createDaemonServer> | undefined;
   let lockFile: string | undefined;
+  let removeEndpoint: (() => void) | undefined;
   try {
     mkdirSync(stateDir, { recursive: true, mode: 0o700 });
     const lock = acquireStateLock(stateDir);
@@ -190,6 +190,7 @@ export async function daemon(args: DaemonArgs, rt: DaemonRuntime): Promise<numbe
     if (tokenFile) {
       rmSync(tokenFile, { force: true });
       writeFileSync(tokenFile, `${token}\n`, { mode: 0o600, flag: "wx" });
+      removeEndpoint = writeEndpoint(stateDir, { url, token });
     }
     if (args.readyJson) {
       const ready = { event: "ready", url, port, pid: process.pid, version: rt.version };
@@ -203,6 +204,7 @@ export async function daemon(args: DaemonArgs, rt: DaemonRuntime): Promise<numbe
     await pty?.close();
     await server?.close();
     if (tokenFile) removeOwnFile(tokenFile, token);
+    removeEndpoint?.();
     if (lockFile) removeOwnFile(lockFile, String(process.pid));
     return fail(
       (error as NodeJS.ErrnoException).code === "EADDRINUSE"
@@ -216,6 +218,7 @@ export async function daemon(args: DaemonArgs, rt: DaemonRuntime): Promise<numbe
   await pty.close();
   await server.close();
   if (tokenFile) removeOwnFile(tokenFile, token);
+  removeEndpoint?.();
   if (lockFile) removeOwnFile(lockFile, String(process.pid));
   return 0;
 }

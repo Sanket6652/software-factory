@@ -46,12 +46,14 @@ export type SidebarProps = {
     }) => Promise<Outcome>;
     onOpenSession: (session: DaemonPtySessionView) => void;
   };
+  /** A browser reading this computer's daemon: `waiting` until it has said what it has. */
+  daemon?: "waiting" | "ready";
   onOpenRun: (run: RunSummary, view: "chat" | "diff") => void;
   /** The session or run on show. */
   selected?: string;
 };
 
-export function WorktreeSidebar({ groups, local, onOpenRun, selected }: SidebarProps) {
+export function WorktreeSidebar({ groups, local, daemon, onOpenRun, selected }: SidebarProps) {
   const [adding, setAdding] = useState<RepoGroup>();
   return (
     <nav className="ws-side" aria-label="Worktrees and runs">
@@ -67,7 +69,11 @@ export function WorktreeSidebar({ groups, local, onOpenRun, selected }: SidebarP
         <p className="sf-muted ws-side__empty">
           {local
             ? "Add a repository to work in, or start a run."
-            : "No runs are active. Worktrees and terminals on your computer need the desktop app."}
+            : daemon === "waiting"
+              ? "No runs are active. Worktrees and terminals show here once the workspace daemon answers."
+              : daemon
+                ? "No runs are active, and the workspace daemon has no repositories. Add one with factory daemon --repo <path>."
+                : "No runs are active. Worktrees and terminals on your computer need the desktop app."}
         </p>
       )}
       {groups.map((group) => (
@@ -190,24 +196,35 @@ function WorktreeItem({
         {worktree.stale && <span className="ws-pill">stale</span>}
       </div>
       {row.run && <RunLine run={row.run} onOpenRun={onOpenRun} selected={selected} />}
-      {row.sessions.map((session) => (
-        <button
-          key={session.id}
-          type="button"
-          className="ws-item"
-          aria-current={selected === session.id || undefined}
-          onClick={() => local?.onOpenSession(session)}
-        >
-          <span className="ws-dot" data-status={session.status} aria-hidden="true" />
-          <span className="ws-item__title">{session.title}</span>
-          <span className="sf-muted">{STATUS_TEXT[session.status]}</span>
-          {unreadLabel(session.unreadCount) && (
-            <Badge tone="info" aria-label={`${session.unreadCount} unread`}>
-              {unreadLabel(session.unreadCount)}
-            </Badge>
-          )}
-        </button>
-      ))}
+      {row.sessions.map((session) => {
+        const line = (
+          <>
+            <span className="ws-dot" data-status={session.status} aria-hidden="true" />
+            <span className="ws-item__title">{session.title}</span>
+            <span className="sf-muted">{STATUS_TEXT[session.status]}</span>
+            {unreadLabel(session.unreadCount) && (
+              <Badge tone="info" aria-label={`${session.unreadCount} unread`}>
+                {unreadLabel(session.unreadCount)}
+              </Badge>
+            )}
+          </>
+        );
+        return local ? (
+          <button
+            key={session.id}
+            type="button"
+            className="ws-item"
+            aria-current={selected === session.id || undefined}
+            onClick={() => local.onOpenSession(session)}
+          >
+            {line}
+          </button>
+        ) : (
+          <div key={session.id} className="ws-item">
+            {line}
+          </div>
+        );
+      })}
       {local && group.root && (
         <div className="ws-tree__actions">
           {group.directLocal && (

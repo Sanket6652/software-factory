@@ -124,3 +124,4 @@ export {
 export { contentType, notBuiltPage, resolveInside, serveStatic } from "./static.ts";
 export * from "./status-routes.ts";
 export { eventDisclosure, type TeamOptions } from "./team.ts";
+export type { WorkspaceDaemonConnection, WorkspaceDaemonOptions } from "./workspace-routes.ts";

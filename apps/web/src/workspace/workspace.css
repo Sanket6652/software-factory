@@ -236,9 +236,11 @@
   color: inherit;
   font: inherit;
   text-align: left;
+}
+button.ws-item {
   cursor: pointer;
 }
-.ws-item:hover {
+button.ws-item:hover {
   background: var(--sf-sunken);
 }
 .ws-item[aria-current] {

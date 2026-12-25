@@ -1,6 +1,7 @@
 /**
- * Where terminals and worktrees come from: the workspace daemon through the desktop app, or
- * made-up ones beside the demo's made-up runs. In a plain browser there is neither.
+ * Where terminals and worktrees come from: the workspace daemon through the desktop app, the same
+ * daemon read-only through `factory up` (browser-host.ts), or made-up ones beside the demo's
+ * made-up runs.
  */
 import type {
   DaemonPtySessionView,
@@ -13,7 +14,8 @@ import type { AgentrailDesktop, DaemonCall, DaemonReply, StreamListener } from "
 import type { Worktree } from "./model.ts";
 
 export type WorkspaceHost = Pick<AgentrailDesktop, "daemon" | "repos"> & {
-  kind: "desktop" | "demo";
+  /** `browser` can only read: see browser-host.ts. */
+  kind: "desktop" | "demo" | "browser";
 };
 
 type Answer<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -229,6 +231,8 @@ export function demoHost(now: () => number = Date.now): WorkspaceHost {
         return { ok: true, value: {} };
       case "sessions.frame":
         return frame(call.frame);
+      case "vault.search":
+        return { ok: true, value: { hits: [] } };
       case "worktrees.list":
         return { ok: true, value: { worktrees } };
       case "worktrees.status": {
